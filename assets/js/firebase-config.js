@@ -13,5 +13,5 @@ window.DepoFirebaseConfig = {
 // yönetici hesabını seçer; parola Firebase tarafından doğrulanır.
 window.DepoAccessConfig = {
   administratorEmail: "recepic@argestokkontrol.app",
-  administratorMinutes: 15
+  administratorMinutes: 90
 };
