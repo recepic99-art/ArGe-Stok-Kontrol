@@ -1216,7 +1216,7 @@ body.is-resizing-column * {
 
 .history-heading {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 10px;
   margin: 0;
@@ -1227,6 +1227,18 @@ body.is-resizing-column * {
 .history-search {
   width: 100%;
   grid-column: 1 / -1;
+}
+
+.history-delete {
+  min-width: max-content;
+  padding-inline: 10px;
+}
+
+.history-select-cell {
+  width: 42px;
+  min-width: 42px;
+  max-width: 42px;
+  text-align: center;
 }
 
 .history-search input {

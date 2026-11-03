@@ -11,6 +11,7 @@
     formMode: "existing",
     formItemId: null,
     checkedIds: new Set(),
+    checkedLogIds: new Set(),
     sortKey: "name",
     sortDirection: "asc",
     formModalSubmit: null,
@@ -356,7 +357,8 @@
       return true;
     }).map(function (column) {
       const fallback = defaults.find(function (entry) { return entry.key === column.key; }) || {};
-      const fieldType = normalizedColumnType(column, fallback);
+      const isCriticalStockColumn = kind === "stock" && column.key === "critical";
+      const fieldType = isCriticalStockColumn ? "number" : normalizedColumnType(column, fallback);
       let options = normalizedColumnOptions(
         Array.isArray(column.options) ? column.options : fallback.options
       );
@@ -371,8 +373,11 @@
         system: column.system === true || fallback.system === true,
         fieldType: fieldType,
         options: options,
-        editable: column.editable !== false && fallback.editable !== false,
-        integer: Boolean(column.integer || fallback.integer),
+        // Eski bazı Firebase kayıtlarında Kritik Seviye yanlışlıkla salt okunur
+        // kalmıştı. Sütun mevcutsa her zaman tam sayı olarak düzenlenebilmelidir.
+        editable: isCriticalStockColumn ||
+          (column.editable !== false && fallback.editable !== false),
+        integer: isCriticalStockColumn || Boolean(column.integer || fallback.integer),
         numeric: fieldType === "number"
       };
     });
@@ -459,6 +464,7 @@
     state = loaded;
     ui.activeItemId = null;
     ui.checkedIds.clear();
+    ui.checkedLogIds.clear();
     ui.formItemId = null;
     ensureValidSession();
     applySettings();
@@ -1454,7 +1460,11 @@
       return;
     }
     const columns = ensureTableColumns(active.table).filter(function (column) {
-      return column.visible !== false && column.editable !== false;
+      if (column.editable === false) return false;
+      // Kritik seviye tablo görünümünden kapatılsa bile stok kartından
+      // düzenlenebilmelidir; görünürlük yalnızca ana tabloyu sadeleştirir.
+      return column.visible !== false ||
+        (tableKind(active.table) === "stock" && column.key === "critical");
     });
     $("custom-card-fields").innerHTML = columns.map(function (column) {
       return customFieldInput(column, item ? item[column.key] : defaultValueForColumn(column));
@@ -1868,6 +1878,14 @@
 
   function renderHistory() {
     const rows = historyRows();
+    const rowIds = new Set(rows.map(function (log) { return log.id; }));
+    Array.from(ui.checkedLogIds).forEach(function (logId) {
+      if (!rowIds.has(logId)) ui.checkedLogIds.delete(logId);
+    });
+    const isAdministrator = currentUserIsAdmin();
+    const allRowsChecked = rows.length > 0 && rows.every(function (log) {
+      return ui.checkedLogIds.has(log.id);
+    });
     const widthStyles = Object.fromEntries(Object.keys(defaultHistoryColumnWidths).map(function (key) {
       return [key, columnWidthStyle("history", key)];
     }));
@@ -1879,6 +1897,14 @@
       const key = cell.dataset.historyColumn;
       cell.style.cssText = widthStyles[key];
     });
+    const selectHeading = $("history-select-heading");
+    if (selectHeading) {
+      selectHeading.hidden = !isAdministrator;
+      selectHeading.innerHTML = isAdministrator
+        ? '<input id="select-all-history" type="checkbox" title="Görünen hareketlerin tümünü seç"' +
+          (allRowsChecked ? " checked" : "") + ">"
+        : "";
+    }
     $("history-table-body").innerHTML = rows.map(function (log) {
       const itemName = historyItemName(log);
       function cell(key, value) {
@@ -1886,7 +1912,14 @@
           widthStyles[key] + '" title="' + escapeHtml(value) + '">' +
           escapeHtml(value) + "</td>";
       }
-      return "<tr>" +
+      const selectionCell = isAdministrator
+        ? '<td class="select-cell history-select-cell" data-checkbox-log="' +
+          escapeHtml(log.id) + '"><input type="checkbox"' +
+          (ui.checkedLogIds.has(log.id) ? " checked" : "") + "></td>"
+        : "";
+      return '<tr data-log-id="' + escapeHtml(log.id) + '"' +
+        (ui.checkedLogIds.has(log.id) ? ' class="is-selected"' : "") + ">" +
+        selectionCell +
         cell("date", log.date) +
         cell("itemName", itemName) +
         cell("type", log.type) +
@@ -1898,6 +1931,38 @@
         cell("after", log.after) +
         "</tr>";
     }).join("");
+    const deleteButton = $("delete-history-button");
+    if (deleteButton) {
+      deleteButton.hidden = !isAdministrator;
+      deleteButton.disabled = !ui.checkedLogIds.size;
+      deleteButton.textContent = ui.checkedLogIds.size
+        ? "Seçilenleri Sil (" + ui.checkedLogIds.size + ")"
+        : "Seçilenleri Sil";
+    }
+  }
+
+  function deleteSelectedHistory() {
+    if (!requireAdministrator(deleteSelectedHistory)) return;
+    const selectedIds = Array.from(ui.checkedLogIds);
+    if (!selectedIds.length) {
+      showToast("Silinecek hareket kaydını seçin.", true);
+      return;
+    }
+    openFormModal({
+      title: "Hareket kayıtlarını sil",
+      message: selectedIds.length + " hareket kaydı kalıcı olarak silinecek. Stok miktarları değiştirilmeyecek.",
+      submitLabel: "Kayıtları Sil",
+      submitStyle: "danger",
+      onSubmit: function () {
+        const selected = new Set(selectedIds);
+        state.logs = state.logs.filter(function (log) { return !selected.has(log.id); });
+        ui.checkedLogIds.clear();
+        saveState();
+        renderHistory();
+        showToast(selectedIds.length + " hareket kaydı silindi.");
+        return true;
+      }
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -2473,6 +2538,7 @@
       "exit-admin": function () { exitAdministratorMode(true); },
       "new-card": startNewCard,
       "delete-card": deleteSelectedCards,
+      "delete-history": deleteSelectedHistory,
       "clear-selection": function () {
         ui.checkedIds.clear();
         ui.activeItemId = null;
@@ -2486,6 +2552,7 @@
       "refresh": function () {
         ui.activeItemId = null;
         ui.formItemId = null;
+        ui.checkedLogIds.clear();
         $("stock-search").value = "";
         $("history-search").value = "";
         $("critical-only").checked = false;
@@ -2755,6 +2822,27 @@
   });
   $("history-scope").addEventListener("change", renderHistory);
   $("history-search").addEventListener("input", renderHistorySearch);
+  $("history-table-body").addEventListener("click", function (event) {
+    if (!currentUserIsAdmin()) return;
+    const checkboxCell = event.target.closest("[data-checkbox-log]");
+    if (!checkboxCell) return;
+    const logId = checkboxCell.dataset.checkboxLog;
+    if (ui.checkedLogIds.has(logId)) ui.checkedLogIds.delete(logId);
+    else ui.checkedLogIds.add(logId);
+    renderHistory();
+  });
+  $("history-select-heading").addEventListener("click", function () {
+    if (!currentUserIsAdmin()) return;
+    const rows = historyRows();
+    const shouldSelect = !rows.length || !rows.every(function (log) {
+      return ui.checkedLogIds.has(log.id);
+    });
+    rows.forEach(function (log) {
+      if (shouldSelect) ui.checkedLogIds.add(log.id);
+      else ui.checkedLogIds.delete(log.id);
+    });
+    renderHistory();
+  });
   $("stock-table-head").addEventListener("pointerdown", function (event) {
     const handle = event.target.closest("[data-resize-stock]");
     if (handle) startColumnResize("stock", handle.dataset.resizeStock, event);

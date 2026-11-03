@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Ar-Ge Numune Depo - Web Demo</title>
   <link rel="stylesheet" href="assets/vendor/dockview/dockview.css?v=7.0.3">
-  <link rel="stylesheet" href="assets/css/app.css?v=column-search-1">
+  <link rel="stylesheet" href="assets/css/app.css?v=history-delete-critical-1">
 </head>
 <body>
   <div id="app" class="app-shell" aria-hidden="true">
@@ -182,20 +182,23 @@
               <h2>Hareket Geçmişi</h2>
               <p id="history-context" class="muted">Aktif tablo</p>
             </div>
-            <label class="search-field history-search">
-              <span class="search-icon" aria-hidden="true"></span>
-              <input id="history-search" type="search" placeholder="Hareketlerde ara">
-            </label>
             <select id="history-scope" class="small-select" title="Geçmiş kapsamı">
               <option value="table">Aktif tablo</option>
               <option value="item">Seçili malzeme</option>
               <option value="all">Tüm listeler</option>
             </select>
+            <button id="delete-history-button" class="button button-danger history-delete"
+              type="button" data-action="delete-history" hidden>Seçilenleri Sil</button>
+            <label class="search-field history-search">
+              <span class="search-icon" aria-hidden="true"></span>
+              <input id="history-search" type="search" placeholder="Hareketlerde ara">
+            </label>
           </div>
           <div class="history-table-wrap">
             <table class="data-table history-table">
               <thead>
                 <tr>
+                  <th id="history-select-heading" class="select-cell history-select-cell" hidden></th>
                   <th data-history-column="date">Tarih Saat<span class="column-resizer" data-resize-history="date"></span></th>
                   <th data-history-column="itemName">Malzeme Adı<span class="column-resizer" data-resize-history="itemName"></span></th>
                   <th data-history-column="type">İşlem<span class="column-resizer" data-resize-history="type"></span></th>
@@ -380,6 +383,6 @@
   <script src="assets/vendor/dockview/dockview.min.js?v=7.0.3"></script>
   <script src="assets/js/dock-layout.js?v=7"></script>
   <script src="assets/js/combobox.js?v=2"></script>
-  <script src="assets/js/app.js?v=column-search-1"></script>
+  <script src="assets/js/app.js?v=history-delete-critical-1"></script>
 </body>
 </html>
