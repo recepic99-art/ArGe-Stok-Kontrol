@@ -52,8 +52,9 @@
     return migrated;
   }
 
-  // Yeni bir kurulumda üyelik hesabı oluşturulmaz. Firebase kimliği arka planda
-  // anonim açılır; operatör adı yalnızca hareket kaydında görünmek için yerelde tutulur.
+  // Yeni bir kurulumda kişisel üyelik hesabı oluşturulmaz. Firebase kimliği
+  // arka planda ortak standart hesapla açılır; operatör adı yalnızca hareket
+  // kaydında görünmek için yerelde tutulur.
   function createInitialState() {
     if (window.DepoSeedState) {
       const seed = JSON.parse(JSON.stringify(window.DepoSeedState));

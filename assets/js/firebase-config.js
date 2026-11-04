@@ -9,9 +9,12 @@ window.DepoFirebaseConfig = {
   measurementId: "G-YJ3WS0S6TR"
 };
 
-// Parola burada tutulmaz. Bu adres yalnızca Firebase Authentication'daki ortak
-// yönetici hesabını seçer; parola Firebase tarafından doğrulanır.
+// Standart hesap yalnız uygulamanın Firebase'e bağlanması içindir. Bilgileri
+// tarayıcıya gönderildiği için gizli değildir ve bu hesaba yönetici yetkisi
+// verilmemelidir. Yönetici parolası burada tutulmaz.
 window.DepoAccessConfig = {
+  sharedUserEmail: "ortak-kullanici@argestokkontrol.app",
+  sharedUserPassword: "ArGeStokOrtak!K7m2Q9v4N8x6",
   administratorEmail: "recepic@argestokkontrol.app",
-  administratorMinutes: 90
+  administratorMinutes: 15
 };

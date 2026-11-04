@@ -171,7 +171,7 @@
       return "Mevcut şifre hatalı.";
     }
     if (/operation-not-allowed|admin-restricted-operation/i.test(message)) {
-      return "Firebase Authentication içinde Anonim giriş sağlayıcısını etkinleştirin.";
+      return "Firebase Authentication içinde E-posta/Şifre giriş sağlayıcısını etkinleştirin.";
     }
     if (/email-already-in-use/i.test(message)) {
       return "Bu kullanıcı adı kullanılıyor. Daha özgün bir ad seçin.";
@@ -2219,6 +2219,108 @@
     showToast("Aktif tablo CSV olarak hazırlandı.");
   }
 
+  function excelCellValue(column, value) {
+    if (column.fieldType === "number") {
+      const number = Number(value);
+      return Number.isFinite(number) ? number : "";
+    }
+    if (column.fieldType === "checkbox") return checkboxValue(value);
+    return tableCellText(column, value);
+  }
+
+  function safeExportName(value, fallback) {
+    const name = String(value || fallback || "Liste").replace(/[\\/:*?"<>|]/g, "-").trim();
+    return name || fallback || "Liste";
+  }
+
+  function exportActiveTableXlsx(scope) {
+    const active = activeTableReference();
+    if (!active) {
+      showToast("Dışa aktarılacak tabloyu açın.", true);
+      return false;
+    }
+    if (!window.XLSX) {
+      showToast("Excel oluşturma kitaplığı yüklenemedi.", true);
+      return false;
+    }
+
+    const columns = orderedVisibleColumns();
+    const selectedIds = new Set(ui.checkedIds);
+    const items = scope === "selected"
+      ? active.table.items.filter(function (item) { return selectedIds.has(item.id); })
+      : active.table.items.slice();
+    if (!items.length) {
+      showToast(scope === "selected" ? "Excel'e aktarılacak işaretli satır yok." : "Liste boş.", true);
+      return false;
+    }
+
+    const rows = [columns.map(function (column) { return column.label; })];
+    items.forEach(function (item) {
+      rows.push(columns.map(function (column) {
+        return excelCellValue(column, item[column.key]);
+      }));
+    });
+
+    const worksheet = window.XLSX.utils.aoa_to_sheet(rows);
+    worksheet["!autofilter"] = { ref: worksheet["!ref"] };
+    worksheet["!cols"] = columns.map(function (column, columnIndex) {
+      const longest = rows.reduce(function (length, row) {
+        return Math.max(length, String(row[columnIndex] == null ? "" : row[columnIndex]).length);
+      }, column.label.length);
+      return { wch: Math.max(10, Math.min(45, longest + 2)) };
+    });
+
+    const workbook = window.XLSX.utils.book_new();
+    const sheetName = safeExportName(active.table.name, "Liste")
+      .replace(/[\\/?*\[\]:]/g, "-")
+      .slice(0, 31) || "Liste";
+    window.XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+    const suffix = scope === "selected" ? "-secili-satirlar" : "";
+    window.XLSX.writeFile(
+      workbook,
+      safeExportName(active.table.name, "Liste") + suffix + ".xlsx",
+      { compression: true }
+    );
+    showToast(items.length + " satır Excel dosyasına aktarıldı.");
+    return true;
+  }
+
+  function openExcelExport() {
+    const active = activeTableReference();
+    if (!active) {
+      showToast("Dışa aktarılacak tabloyu açın.", true);
+      return;
+    }
+    const selectedCount = active.table.items.filter(function (item) {
+      return ui.checkedIds.has(item.id);
+    }).length;
+    const options = [{
+      value: "all",
+      label: "Tüm satırlar (" + active.table.items.length + ")"
+    }];
+    if (selectedCount) {
+      options.unshift({
+        value: "selected",
+        label: "Yalnız checkbox ile işaretli satırlar (" + selectedCount + ")"
+      });
+    }
+    openFormModal({
+      title: "Excel dışa aktar",
+      message: "Aktif listenin ekranda görünen sütunları .xlsx dosyasına aktarılacak.",
+      fields: [{
+        name: "scope",
+        label: "Aktarılacak satırlar",
+        type: "select",
+        value: selectedCount ? "selected" : "all",
+        options: options
+      }],
+      submitLabel: "Excel Oluştur",
+      onSubmit: function (values) {
+        return exportActiveTableXlsx(values.scope);
+      }
+    });
+  }
+
   // ---------------------------------------------------------------------------
   // Geçici BOM penceresi
   // ---------------------------------------------------------------------------
@@ -2532,6 +2634,7 @@
         }
       },
       "export-json": exportJson,
+      "export-xlsx": openExcelExport,
       "export-csv": exportActiveTableCsv,
       "open-bom": openBom,
       "enter-admin": function () { openAdministratorPrompt(); },
@@ -2591,7 +2694,7 @@
         if (window.DepoDock) window.DepoDock.reset();
       },
       "show-about": function () {
-        window.alert("Ar-Ge Numune Depo\n\nListeler ve hareketler Firebase ortak verisinde tutulur. Normal erişim anonimdir; yönetici işlemleri ortak parola ile geçici olarak açılır.");
+        window.alert("Ar-Ge Numune Depo\n\nListeler ve hareketler Firebase ortak verisinde tutulur. Normal erişim ortak standart hesapla sağlanır; yönetici işlemleri ortak parola ile geçici olarak açılır.");
       },
       "rename-table": function () {
         const tableId = ui.contextTableId;

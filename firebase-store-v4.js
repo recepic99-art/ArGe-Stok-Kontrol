@@ -57,6 +57,14 @@
     return String(accessConfig().administratorEmail || "").trim().toLocaleLowerCase("tr-TR");
   }
 
+  function sharedUserEmail() {
+    return String(accessConfig().sharedUserEmail || "").trim().toLocaleLowerCase("tr-TR");
+  }
+
+  function sharedUserPassword() {
+    return String(accessConfig().sharedUserPassword || "");
+  }
+
   function administratorDurationMs() {
     const minutes = Number(accessConfig().administratorMinutes || 15);
     return Math.max(1, minutes) * 60 * 1000;
@@ -68,6 +76,15 @@
       !user.isAnonymous &&
       administratorEmail() &&
       String(user.email || "").toLocaleLowerCase("tr-TR") === administratorEmail()
+    );
+  }
+
+  function isSharedIdentity(user) {
+    return Boolean(
+      user &&
+      !user.isAnonymous &&
+      sharedUserEmail() &&
+      String(user.email || "").toLocaleLowerCase("tr-TR") === sharedUserEmail()
     );
   }
 
@@ -180,7 +197,7 @@
   }
 
   // Üyelik verisi ortak durumun parçası değildir. Firebase Authentication yalnızca
-  // görünmeyen anonim erişim ve geçici yönetici doğrulaması için kullanılır.
+  // görünmeyen ortak standart erişim ve geçici yönetici doğrulaması için kullanılır.
   function inventoryPayload(state) {
     return {
       schemaVersion: SCHEMA_VERSION,
@@ -472,7 +489,7 @@
       return "Yönetici parolası hatalı.";
     }
     if (code.includes("operation-not-allowed") || code.includes("admin-restricted-operation")) {
-      return "Firebase Authentication içinde Anonim ve E-posta/Şifre girişlerini etkinleştirin.";
+      return "Firebase Authentication içinde E-posta/Şifre girişini etkinleştirin.";
     }
     if (code.includes("network-request-failed")) {
       return "Firebase bağlantısı kurulamadı. İnternet bağlantısını kontrol edin.";
@@ -496,12 +513,48 @@
     });
   }
 
-  async function ensureAnonymousIdentity() {
-    if (auth.currentUser && auth.currentUser.isAnonymous) return auth.currentUser;
+  async function ensureSharedIdentity() {
+    const email = sharedUserEmail();
+    const password = sharedUserPassword();
+    if (!email || !password) {
+      throw new Error("Standart Firebase hesabı yapılandırılmamış.");
+    }
+    if (isSharedIdentity(auth.currentUser)) return auth.currentUser;
     if (auth.currentUser) await auth.signOut();
     clearAdministratorSession();
-    const credential = await auth.signInAnonymously();
-    return credential.user;
+    try {
+      const credential = await auth.signInWithEmailAndPassword(email, password);
+      return credential.user;
+    } catch (signInError) {
+      const code = String(signInError && signInError.code || "");
+      const canCreate = [
+        "auth/user-not-found",
+        "auth/invalid-credential",
+        "auth/invalid-login-credentials"
+      ].includes(code);
+      if (!canCreate) {
+        if (code === "auth/wrong-password") {
+          throw new Error("Standart Firebase hesabının parolası yapılandırmayla uyuşmuyor.");
+        }
+        throw signInError;
+      }
+      try {
+        const credential = await auth.createUserWithEmailAndPassword(email, password);
+        return credential.user;
+      } catch (createError) {
+        if (String(createError && createError.code || "") === "auth/email-already-in-use") {
+          // İki bilgisayar ilk kez aynı anda açılırsa hesabı biri oluşturmuş olabilir.
+          // Bu durumda ikinci bilgisayar hesabı yeniden oluşturmaya çalışmak yerine girer.
+          try {
+            const credential = await auth.signInWithEmailAndPassword(email, password);
+            return credential.user;
+          } catch (_) {
+            throw new Error("Standart Firebase hesabının parolası yapılandırmayla uyuşmuyor.");
+          }
+        }
+        throw createError;
+      }
+    }
   }
 
   async function initialize() {
@@ -517,14 +570,14 @@
       database = window.firebase.database();
       cloudReference = database.ref(CLOUD_PATH);
 
-      // SESSION kalıcılığı F5 yenilemesinde anonim kimliği ve geçici yönetici
+      // SESSION kalıcılığı F5 yenilemesinde ortak kimliği ve geçici yönetici
       // modunu korur. Yönetici süresi ayrıca sessionStorage ile sınırlandırılır.
       await auth.setPersistence(window.firebase.auth.Auth.Persistence.SESSION);
       const firebaseUser = await waitForInitialAuthState();
       if (isAdministratorIdentity(firebaseUser)) {
-        if (!isAdministrator()) await ensureAnonymousIdentity();
-      } else if (!firebaseUser || !firebaseUser.isAnonymous) {
-        await ensureAnonymousIdentity();
+        if (!isAdministrator()) await ensureSharedIdentity();
+      } else if (!isSharedIdentity(firebaseUser)) {
+        await ensureSharedIdentity();
       }
       return await loadCloudState();
     } catch (error) {
@@ -571,7 +624,7 @@
     try {
       const credential = await auth.signInWithEmailAndPassword(administratorEmail(), password);
       if (!isAdministratorIdentity(credential.user)) {
-        await ensureAnonymousIdentity();
+        await ensureSharedIdentity();
         throw new Error("Bu hesap yönetici hesabı olarak yapılandırılmamış.");
       }
       touchAdministratorSession();
@@ -579,7 +632,7 @@
       writeLocalUi(loaded);
       return loaded;
     } catch (error) {
-      if (!auth.currentUser) await ensureAnonymousIdentity();
+      if (!auth.currentUser) await ensureSharedIdentity();
       if (error.message && !error.code) throw error;
       throw new Error(firebaseErrorMessage(error));
     }
@@ -588,7 +641,7 @@
   async function exitAdministrator() {
     clearAdministratorSession();
     await auth.signOut();
-    await ensureAnonymousIdentity();
+    await ensureSharedIdentity();
     const loaded = await loadCloudState();
     writeLocalUi(loaded);
     return loaded;

@@ -5,31 +5,40 @@ saklayan esnek liste ve stok takip uygulamasıdır.
 
 ## Erişim düzeni
 
-- Uygulama açılırken kullanıcıdan hesap veya parola istemez. Firebase
-  Authentication arka planda anonim bir oturum açar.
+- Uygulama açılırken kullanıcıdan hesap veya parola istemez. Bütün normal
+  oturumlar Firebase Authentication'daki tek ortak standart hesaba bağlanır.
 - Günlük işlemlerde hareket kaydına yazılacak ad, tarayıcıda yerel olarak tutulur.
 - Liste, kart ve sütun düzenleme gibi yönetici işlemlerinde yönetici parolası
   istenir.
 - Doğru parola girildiğinde yönetici modu 15 dakika açık kalır. Her yönetici
   işlemi süreyi yeniden başlatır.
-- Yönetici modu kapatıldığında uygulama tekrar anonim Firebase oturumuna döner.
+- Yönetici modu kapatıldığında uygulama tekrar ortak standart hesaba döner.
 - Yönetici parolası kaynak kodunda veya Realtime Database'de tutulmaz; Firebase
   Authentication hesabı tarafından doğrulanır.
 
-Yönetici e-posta adresi ve süre `assets/js/firebase-config.js` içindeki
-`DepoAccessConfig` nesnesinden değiştirilebilir. Parola bu dosyaya yazılmaz.
+Ortak standart hesabın e-posta/parolası, yönetici e-posta adresi ve süre
+`assets/js/firebase-config.js` içindeki `DepoAccessConfig` nesnesinden
+değiştirilebilir. Standart hesabın bilgileri istemci kodunda göründüğü için bu
+hesaba kesinlikle yönetici yetkisi verilmemelidir. Yönetici parolası bu dosyaya
+yazılmaz.
 
 ## Firebase kurulumu
 
-Firebase Console > Authentication > Sign-in method bölümünde iki sağlayıcı açık
-olmalıdır:
-
-1. Anonymous
-2. Email/Password
+Firebase Console > Authentication > Sign-in method bölümünde yalnız
+`Email/Password` sağlayıcısının açık olması yeterlidir. Uygulama standart hesabı
+ilk bağlantıda otomatik oluşturur; daha sonraki bütün tarayıcılar aynı hesabı
+kullanır. Anonymous sağlayıcısı kapatılabilir.
 
 `DepoAccessConfig.administratorEmail` ile aynı e-posta adresine sahip tek bir
 Firebase Authentication hesabı yönetici hesabıdır. Realtime Database Rules
 bölümüne `firebase-database-rules.json` içeriği uygulanmalıdır.
+
+## Excel dışa aktarma
+
+- `Dosya > Excel (.xlsx) dışa aktar` aktif listenin görünen sütunlarını gerçek
+  Excel çalışma kitabı olarak indirir.
+- Tüm satırlar veya checkbox ile işaretlenmiş satırlar aktarılabilir.
+- CSV aktarımı daha basit sistemlerle uyumluluk için ayrıca korunur.
 
 ## Esnek listeler
 

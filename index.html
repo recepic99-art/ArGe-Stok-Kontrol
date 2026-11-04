@@ -16,6 +16,7 @@
         <div id="file-menu" class="menu-popover" hidden>
           <button data-action="import-json">JSON içe aktar</button>
           <button data-action="export-json">JSON dışa aktar</button>
+          <button data-action="export-xlsx">Excel (.xlsx) dışa aktar…</button>
           <button data-action="export-csv">Aktif tabloyu CSV aktar</button>
           <div class="menu-separator"></div>
           <button data-action="open-bom">BOM List aç</button>
@@ -372,17 +373,18 @@
   <input id="json-file-input" type="file" accept=".json,application/json" hidden>
   <input id="bom-file-input" type="file" accept=".csv,.txt,text/csv,text/plain" hidden>
 
-  <script src="assets/js/catalog.js?v=anonymous-access-2"></script>
-  <script src="assets/js/data.js?v=anonymous-access-2"></script>
+  <script src="assets/js/catalog.js?v=shared-access-1"></script>
+  <script src="assets/js/data.js?v=shared-access-1"></script>
   <script src="assets/js/search-query.js?v=1"></script>
   <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-database-compat.js"></script>
-  <script src="assets/js/firebase-config.js?v=anonymous-access-2"></script>
-  <script src="firebase-store-v4.js?v=26"></script>
+  <script src="assets/js/firebase-config.js?v=shared-access-1"></script>
+  <script src="firebase-store-v4.js?v=27"></script>
+  <script src="assets/vendor/sheetjs/xlsx.full.min.js?v=0.20.3"></script>
   <script src="assets/vendor/dockview/dockview.min.js?v=7.0.3"></script>
   <script src="assets/js/dock-layout.js?v=7"></script>
   <script src="assets/js/combobox.js?v=2"></script>
-  <script src="assets/js/app.js?v=history-delete-critical-1"></script>
+  <script src="assets/js/app.js?v=xlsx-shared-user-1"></script>
 </body>
 </html>
