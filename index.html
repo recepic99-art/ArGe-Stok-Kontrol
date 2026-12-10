@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Ar-Ge Numune Depo - Web Demo</title>
   <link rel="stylesheet" href="assets/vendor/dockview/dockview.css?v=7.0.3">
-  <link rel="stylesheet" href="assets/css/app.css?v=history-delete-critical-1">
+  <link rel="stylesheet" href="assets/css/app.css?v=pdf-templates-1">
 </head>
 <body>
   <div id="app" class="app-shell" aria-hidden="true">
@@ -17,6 +17,7 @@
           <button data-action="import-json">JSON içe aktar</button>
           <button data-action="export-json">JSON dışa aktar</button>
           <button data-action="export-xlsx">Excel (.xlsx) dışa aktar…</button>
+          <button data-action="export-pdf-template">PDF şablonundan çıktı al…</button>
           <button data-action="export-csv">Aktif tabloyu CSV aktar</button>
           <div class="menu-separator"></div>
           <button data-action="open-bom">BOM List aç</button>
@@ -29,6 +30,7 @@
           <button data-action="clear-selection">Seçimleri temizle</button>
           <div class="menu-separator"></div>
           <button data-action="open-definitions">Tanımlamalar</button>
+          <button data-action="manage-pdf-templates">PDF şablonları</button>
         </div>
       </div>
       <div class="menu-group">
@@ -369,22 +371,157 @@
     </section>
   </div>
 
+  <div id="pdf-template-modal" class="modal-overlay pdf-template-overlay" hidden>
+    <section class="pdf-template-dialog" role="dialog" aria-modal="true" aria-labelledby="pdf-template-title">
+      <header class="pdf-template-header">
+        <div>
+          <h2 id="pdf-template-title">PDF Şablonları</h2>
+          <p id="pdf-template-context" class="muted"></p>
+        </div>
+        <button class="icon-button" data-pdf-action="close-designer" aria-label="Kapat">×</button>
+      </header>
+      <div class="pdf-template-layout">
+        <aside class="pdf-template-sidebar">
+          <div class="pdf-template-sidebar-title">
+            <strong>Şablonlar</strong>
+            <button class="icon-button" data-pdf-action="upload-template" title="PDF şablonu yükle" aria-label="PDF şablonu yükle">+</button>
+          </div>
+          <div id="pdf-template-list" class="pdf-template-list"></div>
+          <input id="pdf-template-name" class="control" placeholder="Şablon adı" autocomplete="off">
+          <div class="pdf-template-sidebar-actions">
+            <button class="button button-muted" data-pdf-action="upload-template">PDF Yükle</button>
+            <button id="pdf-template-delete" class="button button-danger" data-pdf-action="delete-template">Sil</button>
+          </div>
+        </aside>
+
+        <main class="pdf-template-workspace">
+          <div class="pdf-template-toolbar">
+            <button class="icon-button" data-pdf-action="previous-page" title="Önceki sayfa" aria-label="Önceki sayfa">‹</button>
+            <span id="pdf-template-page-label">Sayfa 0 / 0</span>
+            <button class="icon-button" data-pdf-action="next-page" title="Sonraki sayfa" aria-label="Sonraki sayfa">›</button>
+            <span class="pdf-toolbar-separator"></span>
+            <button class="button button-muted" data-pdf-action="add-field">+ Metin Alanı</button>
+            <label class="pdf-zoom-control">Yakınlık
+              <input id="pdf-template-zoom" type="range" min="50" max="160" step="10" value="100">
+            </label>
+          </div>
+          <div id="pdf-template-stage-scroll" class="pdf-template-stage-scroll">
+            <div id="pdf-template-stage" class="pdf-template-stage" hidden>
+              <canvas id="pdf-template-canvas"></canvas>
+              <div id="pdf-template-fields" class="pdf-template-fields"></div>
+            </div>
+            <div id="pdf-template-empty" class="pdf-template-empty">
+              <strong>PDF şablonu seçilmedi</strong>
+              <span>Yeni bir şablon yükleyin veya soldaki şablonlardan birini açın.</span>
+            </div>
+          </div>
+        </main>
+
+        <aside class="pdf-field-properties">
+          <div class="definition-editor-intro">
+            <strong>Alan özellikleri</strong>
+            <span id="pdf-field-help">Düzenlemek için sayfa üzerindeki bir alanı seçin.</span>
+          </div>
+          <div id="pdf-field-controls" hidden>
+            <label>Veri kaynağı
+              <select id="pdf-field-source" class="control"></select>
+            </label>
+            <label id="pdf-field-static-row" hidden>Sabit metin
+              <input id="pdf-field-static" class="control" autocomplete="off">
+            </label>
+            <div class="pdf-property-grid">
+              <label>Yazı tipi
+                <select id="pdf-field-font" class="control">
+                  <option value="Arial">Arial</option>
+                  <option value="Times New Roman">Times New Roman</option>
+                  <option value="Courier New">Courier New</option>
+                  <option value="Verdana">Verdana</option>
+                </select>
+              </label>
+              <label>Boyut
+                <input id="pdf-field-size" class="control" type="number" min="6" max="72" step="1">
+              </label>
+              <label>Yatay hizalama
+                <select id="pdf-field-align" class="control">
+                  <option value="left">Sol</option>
+                  <option value="center">Orta</option>
+                  <option value="right">Sağ</option>
+                </select>
+              </label>
+              <label>Dikey hizalama
+                <select id="pdf-field-valign" class="control">
+                  <option value="top">Üst</option>
+                  <option value="middle">Orta</option>
+                  <option value="bottom">Alt</option>
+                </select>
+              </label>
+            </div>
+            <label class="check-label"><input id="pdf-field-bold" type="checkbox"> Kalın yazı</label>
+            <label>Taşan metin
+              <select id="pdf-field-overflow" class="control">
+                <option value="shrink">Sığana kadar küçült</option>
+                <option value="clip">Alan dışında gösterme</option>
+                <option value="wrap">Alt satıra geçir</option>
+              </select>
+            </label>
+            <label>Yazı rengi
+              <input id="pdf-field-color" class="control pdf-color-input" type="color" value="#111827">
+            </label>
+            <button class="button button-danger" data-pdf-action="delete-field">Alanı Sil</button>
+          </div>
+        </aside>
+      </div>
+      <footer class="pdf-template-footer">
+        <span id="pdf-template-status" class="muted">Değişiklik yok</span>
+        <button class="button button-muted" data-pdf-action="close-designer">Kapat</button>
+        <button class="button button-primary" data-pdf-action="save-template">Şablonu Kaydet</button>
+      </footer>
+    </section>
+  </div>
+
+  <div id="pdf-export-modal" class="modal-overlay" hidden>
+    <section class="modal-dialog pdf-export-dialog" role="dialog" aria-modal="true" aria-labelledby="pdf-export-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="pdf-export-title">PDF Şablonundan Çıktı</h2>
+          <p id="pdf-export-context" class="muted"></p>
+        </div>
+        <button class="icon-button" data-pdf-action="close-export" aria-label="Kapat">×</button>
+      </div>
+      <label>Şablon
+        <select id="pdf-export-template" class="control"></select>
+      </label>
+      <div class="pdf-export-summary">
+        <strong id="pdf-export-count"></strong>
+        <span>Her kayıt için şablonun ayrı bir kopyası aynı PDF dosyasına eklenecek.</span>
+      </div>
+      <div id="pdf-export-error" class="inline-error" hidden></div>
+      <div class="modal-actions">
+        <button class="button button-muted" data-pdf-action="close-export">Vazgeç</button>
+        <button id="pdf-export-submit" class="button button-primary" data-pdf-action="create-pdf">PDF Oluştur</button>
+      </div>
+    </section>
+  </div>
+
   <div id="toast-region" class="toast-region" aria-live="polite"></div>
   <input id="json-file-input" type="file" accept=".json,application/json" hidden>
   <input id="bom-file-input" type="file" accept=".csv,.txt,text/csv,text/plain" hidden>
+  <input id="pdf-template-file-input" type="file" accept=".pdf,application/pdf" hidden>
 
   <script src="assets/js/catalog.js?v=shared-access-1"></script>
-  <script src="assets/js/data.js?v=shared-access-1"></script>
+  <script src="assets/js/data.js?v=pdf-templates-1"></script>
   <script src="assets/js/search-query.js?v=1"></script>
   <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/12.16.0/firebase-database-compat.js"></script>
   <script src="assets/js/firebase-config.js?v=shared-access-1"></script>
-  <script src="firebase-store-v4.js?v=27"></script>
+  <script src="firebase-store-v4.js?v=28"></script>
   <script src="assets/vendor/sheetjs/xlsx.full.min.js?v=0.20.3"></script>
+  <script src="assets/vendor/pdf-lib/pdf-lib.min.js?v=1.17.1"></script>
   <script src="assets/vendor/dockview/dockview.min.js?v=7.0.3"></script>
   <script src="assets/js/dock-layout.js?v=7"></script>
   <script src="assets/js/combobox.js?v=2"></script>
-  <script src="assets/js/app.js?v=xlsx-shared-user-1"></script>
+  <script src="assets/js/pdf-templates.js?v=1"></script>
+  <script src="assets/js/app.js?v=pdf-templates-1"></script>
 </body>
 </html>

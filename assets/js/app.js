@@ -2635,6 +2635,9 @@
       },
       "export-json": exportJson,
       "export-xlsx": openExcelExport,
+      "export-pdf-template": function () {
+        window.DepoPdfTemplates.openExport();
+      },
       "export-csv": exportActiveTableCsv,
       "open-bom": openBom,
       "enter-admin": function () { openAdministratorPrompt(); },
@@ -2649,6 +2652,13 @@
         renderAll(true);
       },
       "open-definitions": openDefinitions,
+      "manage-pdf-templates": function () {
+        if (requireAdministrator(function () {
+          window.DepoPdfTemplates.openDesigner();
+        })) {
+          window.DepoPdfTemplates.openDesigner();
+        }
+      },
       "close-definitions": closeDefinitions,
       "new-definition-column": function () { loadDefinitionColumnEditor(""); },
       "delete-definition-column": deleteDefinitionColumn,
@@ -3069,6 +3079,28 @@
   try {
     const restoredState = await window.DepoStore.initialize();
     if (restoredState) useLoadedState(restoredState);
+    window.DepoPdfTemplates.initialize({
+      getState: function () { return state; },
+      saveState: saveState,
+      showToast: showToast,
+      requireAdministrator: requireAdministrator,
+      activeTableReference: activeTableReference,
+      getColumns: ensureTableColumns,
+      formatCell: tableCellText,
+      operatorName: function () { return state.session.operatorName || ""; },
+      getOutputItems: function () {
+        const active = activeTableReference();
+        if (!active) return [];
+        const checked = active.table.items.filter(function (item) {
+          return ui.checkedIds.has(item.id);
+        });
+        if (checked.length) return checked;
+        const activeItem = active.table.items.find(function (item) {
+          return item.id === ui.activeItemId;
+        });
+        return activeItem ? [activeItem] : [];
+      }
+    });
     ensureValidSession();
     applySettings();
     updateFileStatus();

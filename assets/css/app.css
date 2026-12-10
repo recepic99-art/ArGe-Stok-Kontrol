@@ -1722,6 +1722,288 @@ body.is-resizing-column * {
   border-left-color: var(--danger);
 }
 
+/* PDF şablon editörü ana uygulamadan bağımsız, tam ekran bir çalışma yüzeyidir. */
+.pdf-template-overlay {
+  padding: 12px;
+}
+
+.pdf-template-dialog {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(1500px, calc(100vw - 24px));
+  height: calc(100vh - 24px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.24);
+}
+
+.pdf-template-header,
+.pdf-template-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.pdf-template-header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+}
+
+.pdf-template-header h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.pdf-template-header p {
+  margin: 3px 0 0;
+}
+
+.pdf-template-footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--border);
+}
+
+.pdf-template-footer #pdf-template-status {
+  margin-right: auto;
+}
+
+.pdf-template-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(420px, 1fr) 270px;
+  min-height: 0;
+}
+
+.pdf-template-sidebar,
+.pdf-field-properties {
+  min-width: 0;
+  padding: 12px;
+  overflow: auto;
+  background: var(--surface);
+}
+
+.pdf-template-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-right: 1px solid var(--border);
+}
+
+.pdf-field-properties {
+  border-left: 1px solid var(--border);
+}
+
+.pdf-template-sidebar-title,
+.pdf-template-sidebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pdf-template-sidebar-title {
+  justify-content: space-between;
+}
+
+.pdf-template-sidebar-actions .button {
+  flex: 1;
+}
+
+.pdf-template-list {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  min-height: 100px;
+  flex: 1;
+  overflow: auto;
+  border-block: 1px solid var(--border);
+  padding-block: 6px;
+}
+
+.pdf-template-list-item {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--text);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pdf-template-list-item:hover {
+  background: var(--surface-soft);
+}
+
+.pdf-template-list-item.is-active {
+  color: var(--primary-strong);
+  background: var(--primary-soft);
+}
+
+.pdf-template-list-item small {
+  color: var(--muted);
+}
+
+.pdf-template-workspace {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  background: var(--app-bg);
+}
+
+.pdf-template-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.pdf-toolbar-separator {
+  width: 1px;
+  height: 24px;
+  background: var(--border);
+}
+
+.pdf-zoom-control {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pdf-zoom-control input {
+  width: 110px;
+}
+
+.pdf-template-stage-scroll {
+  position: relative;
+  min-height: 0;
+  overflow: auto;
+  padding: 28px;
+}
+
+.pdf-template-stage {
+  position: relative;
+  width: max-content;
+  margin: 0 auto;
+  background: white;
+  box-shadow: 0 10px 34px rgba(15, 23, 42, 0.22);
+}
+
+#pdf-template-canvas {
+  display: block;
+}
+
+.pdf-template-fields {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.pdf-field-box {
+  position: absolute;
+  display: flex;
+  align-items: flex-start;
+  min-width: 28px;
+  min-height: 18px;
+  padding: 2px 4px;
+  overflow: hidden;
+  border: 1px dashed rgba(37, 99, 235, 0.72);
+  color: #1d4ed8;
+  background: rgba(219, 234, 254, 0.48);
+  font-size: 11px;
+  user-select: none;
+  touch-action: none;
+  cursor: move;
+}
+
+.pdf-field-box.is-selected {
+  border-style: solid;
+  outline: 2px solid rgba(37, 99, 235, 0.22);
+  background: rgba(219, 234, 254, 0.7);
+}
+
+.pdf-field-resize {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 11px;
+  height: 11px;
+  border: 1px solid white;
+  background: var(--primary);
+  cursor: nwse-resize;
+}
+
+.pdf-template-empty {
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  min-height: 100%;
+  color: var(--muted);
+  text-align: center;
+}
+
+#pdf-field-controls {
+  display: grid;
+  gap: 11px;
+  margin-top: 12px;
+}
+
+#pdf-field-controls > label,
+.pdf-property-grid label,
+.pdf-export-dialog > label {
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pdf-property-grid {
+  display: grid;
+  grid-template-columns: 1fr 82px;
+  gap: 10px;
+}
+
+.pdf-color-input {
+  min-height: 36px;
+  padding: 4px;
+}
+
+.pdf-export-dialog {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.pdf-export-summary {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-soft);
+}
+
+.pdf-export-summary span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-width: 1050px) {
+  .pdf-template-layout {
+    grid-template-columns: 190px minmax(380px, 1fr) 230px;
+  }
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;

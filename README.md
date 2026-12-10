@@ -40,6 +40,23 @@ bölümüne `firebase-database-rules.json` içeriği uygulanmalıdır.
 - Tüm satırlar veya checkbox ile işaretlenmiş satırlar aktarılabilir.
 - CSV aktarımı daha basit sistemlerle uyumluluk için ayrıca korunur.
 
+## PDF form şablonları
+
+- Yönetici `Düzen > PDF şablonları` bölümünden aktif listeye bir PDF formu
+  yükleyebilir.
+- PDF üzerine sürüklenebilir ve boyutlandırılabilir metin alanları eklenir. Her
+  alan bir liste sütununa, sabit metne, bugünün tarihine veya kullanıcı adına
+  bağlanabilir.
+- Yazı tipi, punto, kalınlık, renk, yatay/dikey hizalama ve taşma davranışı
+  şablonda saklanır.
+- Normal kullanıcı `Dosya > PDF şablonundan çıktı al` ile checkbox kullanarak
+  seçtiği satırları tek bir doldurulmuş PDF dosyasına aktarabilir. Checkbox
+  seçimi yoksa tıklanmış olan tek satır kullanılır.
+- PDF şablonları ve alan yerleşimleri Firebase'de ortak tutulur. Realtime
+  Database yazma sınırını aşmamak için bir şablon dosyası en fazla 4 MB olabilir.
+- Bu özellik mevcut Excel dışa aktarmadan bağımsızdır; Excel çıktısının çalışma
+  biçimini değiştirmez.
+
 ## Esnek listeler
 
 - Her liste kendi sütun düzenini taşır; bir listedeki değişiklik diğer listeleri

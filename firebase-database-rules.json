@@ -12,6 +12,9 @@
       "logs": {
         ".write": "auth != null"
       },
+      "pdfTemplates": {
+        ".write": "auth != null"
+      },
       "userDirectory": {
         ".write": false
       },

@@ -1,11 +1,11 @@
 (function () {
   "use strict";
 
-  // Firebase ortak veri katmanı - v11.
+  // Firebase ortak veri katmanı - v12.
   const LOCAL_UI_KEY = "arge-numune-depo-ui-v1";
   const ADMIN_SESSION_KEY = "arge-numune-depo-admin-session-v1";
   const CLOUD_PATH = "appState";
-  const SCHEMA_VERSION = 11;
+  const SCHEMA_VERSION = 12;
 
   let database = null;
   let auth = null;
@@ -161,6 +161,7 @@
     delete normalized.users;
     normalized.tables = normalizeTables(normalized.tables);
     normalized.logs = toArray(normalized.logs);
+    normalized.pdfTemplates = toArray(normalized.pdfTemplates);
     window.DepoData.migrateLegacyState(normalized);
     normalized.session = Object.assign(
       {},
@@ -202,7 +203,8 @@
     return {
       schemaVersion: SCHEMA_VERSION,
       tables: normalizeTables(state.tables),
-      logs: toArray(state.logs)
+      logs: toArray(state.logs),
+      pdfTemplates: toArray(state.pdfTemplates)
     };
   }
 
@@ -213,6 +215,7 @@
       schemaVersion: SCHEMA_VERSION,
       tables: normalizeTables(cloudState.tables),
       logs: toArray(cloudState.logs),
+      pdfTemplates: toArray(cloudState.pdfTemplates),
       // Eski kurulumlarda bulunabilir; normalizeState bunu sütun seçeneklerine
       // taşıdıktan sonra aktif durumdan kaldırır.
       definitions: cloudState.definitions,
@@ -423,10 +426,11 @@
   }
 
   function inventoryPatch(before, after) {
-    const base = before || { tables: [], logs: [] };
+    const base = before || { tables: [], logs: [], pdfTemplates: [] };
     return {
       tables: tablePatch(base.tables, after.tables),
-      logs: recordPatch(base.logs, after.logs)
+      logs: recordPatch(base.logs, after.logs),
+      pdfTemplates: recordPatch(base.pdfTemplates, after.pdfTemplates)
     };
   }
 
@@ -435,7 +439,9 @@
       !patch.tables.changes.length &&
       !patch.tables.removedIds.length &&
       !patch.logs.upserts.length &&
-      !patch.logs.removedIds.length
+      !patch.logs.removedIds.length &&
+      !patch.pdfTemplates.upserts.length &&
+      !patch.pdfTemplates.removedIds.length
     );
   }
 
@@ -445,6 +451,9 @@
     });
     await cloudReference.child("logs").transaction(function (logs) {
       return applyRecordPatch(logs, patch.logs);
+    });
+    await cloudReference.child("pdfTemplates").transaction(function (templates) {
+      return applyRecordPatch(templates, patch.pdfTemplates);
     });
     await cloudReference.child("schemaVersion").set(SCHEMA_VERSION);
   }
@@ -456,7 +465,8 @@
     if (!cloudState) return;
     lastCloudInventory = inventoryPayload({
       tables: cloudState.tables || [],
-      logs: cloudState.logs || []
+      logs: cloudState.logs || [],
+      pdfTemplates: cloudState.pdfTemplates || []
     });
     if (watchCallback) watchCallback(mergeCloudWithLocal(cloudState));
   }
@@ -598,7 +608,8 @@
 
     const cloudInventory = inventoryPayload({
       tables: cloudState.tables || [],
-      logs: cloudState.logs || []
+      logs: cloudState.logs || [],
+      pdfTemplates: cloudState.pdfTemplates || []
     });
     const merged = mergeCloudWithLocal(cloudState);
     const migratedInventory = inventoryPayload(merged);
@@ -656,7 +667,8 @@
       if (pendingWriteCount) return;
       lastCloudInventory = inventoryPayload({
         tables: cloudState.tables || [],
-        logs: cloudState.logs || []
+      logs: cloudState.logs || [],
+      pdfTemplates: cloudState.pdfTemplates || []
       });
       onChange(mergeCloudWithLocal(cloudState));
     });

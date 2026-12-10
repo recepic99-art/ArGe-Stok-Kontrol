@@ -42,8 +42,11 @@
       stock: stockColumnDefinitions,
       quality: qualityColumnDefinitions
     });
-    migrated.schemaVersion = 11;
+    migrated.schemaVersion = 12;
     migrated.session = migrated.session || {};
+    migrated.pdfTemplates = Array.isArray(migrated.pdfTemplates)
+      ? migrated.pdfTemplates
+      : [];
     delete migrated.users;
     delete migrated.session.currentUserId;
     if (typeof migrated.session.operatorName !== "string") {
@@ -66,11 +69,12 @@
     });
 
     const initialState = {
-      schemaVersion: 11,
+      schemaVersion: 12,
       tables: [
         { id: "t-main", name: "Numune Malzemeler Listesi", kind: "stock", items: [] }
       ],
       logs: [],
+      pdfTemplates: [],
       session: {
         operatorName: "",
         activeTableId: "t-main",
