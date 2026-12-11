@@ -446,16 +446,25 @@
   }
 
   async function writeInventoryPatch(patch) {
-    await cloudReference.child("tables").transaction(function (tables) {
-      return applyTablePatch(tables, patch.tables);
-    });
-    await cloudReference.child("logs").transaction(function (logs) {
-      return applyRecordPatch(logs, patch.logs);
-    });
-    await cloudReference.child("pdfTemplates").transaction(function (templates) {
-      return applyRecordPatch(templates, patch.pdfTemplates);
-    });
-    await cloudReference.child("schemaVersion").set(SCHEMA_VERSION);
+    async function writeChangedSection(name, changed, applyPatch) {
+      if (!changed) return;
+      try {
+        await cloudReference.child(name).transaction(applyPatch);
+      } catch (error) {
+        error.failedSection = name;
+        throw error;
+      }
+    }
+
+    await writeChangedSection("tables",
+      patch.tables.changes.length || patch.tables.removedIds.length,
+      function (tables) { return applyTablePatch(tables, patch.tables); });
+    await writeChangedSection("logs",
+      patch.logs.upserts.length || patch.logs.removedIds.length,
+      function (logs) { return applyRecordPatch(logs, patch.logs); });
+    await writeChangedSection("pdfTemplates",
+      patch.pdfTemplates.upserts.length || patch.pdfTemplates.removedIds.length,
+      function (templates) { return applyRecordPatch(templates, patch.pdfTemplates); });
   }
 
   async function refreshAfterWrites() {
@@ -492,6 +501,9 @@
     const code = error && error.code || "";
     const message = String(error && error.message || "");
     if (code.includes("permission-denied") || /permission.denied/i.test(message)) {
+      if (error.failedSection === "pdfTemplates") {
+        return "PDF şablonları Firebase tarafından reddedildi. Realtime Database > Rules bölümünde appState/pdfTemplates yazma kuralını yayımlayın.";
+      }
       return "Firebase yazma izni vermedi. Yönetici hesabını ve Firebase Database Rules ayarlarını kontrol edin.";
     }
     if (code.includes("invalid-credential") || code.includes("wrong-password") ||
@@ -619,7 +631,8 @@
     // girişte somut sütun seçenekleri Firebase'e de bir kez yazılsın.
     if (!patchIsEmpty(migrationPatch)) {
       await writeInventoryPatch(migrationPatch);
-    } else if (Number(cloudState.schemaVersion) !== SCHEMA_VERSION) {
+    }
+    if (Number(cloudState.schemaVersion) !== SCHEMA_VERSION) {
       await cloudReference.child("schemaVersion").set(SCHEMA_VERSION);
     }
     lastCloudInventory = clone(migratedInventory);

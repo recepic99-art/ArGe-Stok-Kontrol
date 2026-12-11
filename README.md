@@ -51,6 +51,8 @@ bölümüne `firebase-database-rules.json` içeriği uygulanmalıdır.
   işaretlenir. Boşsa yalnız kutu basılır; elle doldurulabilir.
 - Yazı tipi, punto, kalınlık, renk, yatay/dikey hizalama ve taşma davranışı
   şablonda saklanır.
+- PDF çıktısında metin seçilebilir ve aranabilir; Türkçe karakterler için
+  Liberation fontları gömülür. Onay kutuları vektör olarak çizilir.
 - Normal kullanıcı `Dosya > PDF şablonundan çıktı al` ile checkbox kullanarak
   seçtiği satırları tek bir doldurulmuş PDF dosyasına aktarabilir. Checkbox
   seçimi yoksa tıklanmış olan tek satır kullanılır.

@@ -594,133 +594,132 @@
     return ["true", "1", "evet", "onaylandı", "✓", "x"].includes(actual);
   }
 
-  function drawCheckbox(context, field, value, pageWidth, pageHeight, scale) {
-    const x = field.x * pageWidth * scale;
-    const y = field.y * pageHeight * scale;
-    const size = Math.min(field.width * pageWidth, field.height * pageHeight) * scale;
-    context.save();
-    context.strokeStyle = hexColor(field.color);
-    context.lineWidth = Math.max(1, scale * 0.6);
-    context.strokeRect(x, y, size, size);
-    if (checkboxMarked(field, value)) {
-      context.lineWidth = Math.max(1.5, scale);
-      context.beginPath();
-      context.moveTo(x + size * 0.18, y + size * 0.52);
-      context.lineTo(x + size * 0.42, y + size * 0.78);
-      context.lineTo(x + size * 0.84, y + size * 0.22);
-      context.stroke();
+  const fontDirectory = "assets/vendor/pdf-fonts/liberation-fonts-ttf-2.1.5/";
+  const fontFiles = {
+    Arial: "LiberationSans",
+    Verdana: "LiberationSans",
+    "Times New Roman": "LiberationSerif",
+    "Courier New": "LiberationMono"
+  };
+
+  async function fieldFont(output, fonts, field) {
+    const family = fontFiles[field.fontFamily] || fontFiles.Arial;
+    const file = family + (field.bold ? "-Bold.ttf" : "-Regular.ttf");
+    if (!fonts.has(file)) {
+      if (!window.fontkit) throw new Error("PDF yazı tipi kitaplığı yüklenemedi.");
+      output.registerFontkit(window.fontkit);
+      const response = await fetch(new URL(fontDirectory + file, document.baseURI));
+      if (!response.ok) throw new Error("PDF yazı tipi yüklenemedi.");
+      fonts.set(file, await output.embedFont(await response.arrayBuffer(), { subset: true }));
     }
-    context.restore();
+    return fonts.get(file);
   }
 
-  function setCanvasFont(context, field, size) {
-    context.font = (field.bold ? "700 " : "400 ") + size + "px " +
-      '"' + (field.fontFamily || "Arial").replaceAll('"', "") + '", sans-serif';
-  }
-
-  function wrapText(context, text, width) {
-    const paragraphs = String(text || "").split(/\r?\n/);
-    const lines = [];
-    paragraphs.forEach(function (paragraph) {
-      const words = paragraph.split(/\s+/).filter(Boolean);
-      if (!words.length) {
-        lines.push("");
-        return;
-      }
-      let line = words.shift();
-      words.forEach(function (word) {
-        const candidate = line + " " + word;
-        if (context.measureText(candidate).width <= width) line = candidate;
-        else {
-          lines.push(line);
-          line = word;
-        }
-      });
-      lines.push(line);
+  function pdfColor(value) {
+    const color = hexColor(value);
+    const channels = [1, 3, 5].map(function (index) {
+      return Number.parseInt(color.slice(index, index + 2), 16) / 255;
     });
+    return window.PDFLib.rgb(...channels);
+  }
+
+  // Şablon alanları görünen sayfanın sol üstüne göredir. PDF koordinatlarını
+  // CropBox ve sayfa dönüşüne göre aynı hizaya getiririz.
+  function pageFrame(page) {
+    const { x, y, width, height } = page.getCropBox();
+    switch (((page.getRotation().angle % 360) + 360) % 360) {
+      case 90: return { width: height, height: width, matrix: [0, 1, -1, 0, x + width, y] };
+      case 180: return { width, height, matrix: [-1, 0, 0, -1, x + width, y + height] };
+      case 270: return { width: height, height: width, matrix: [0, -1, 1, 0, x, y + height] };
+      default: return { width, height, matrix: [1, 0, 0, 1, x, y] };
+    }
+  }
+
+  function drawCheckbox(page, box, marked, color) {
+    const size = Math.min(box.width, box.height);
+    page.drawRectangle({
+      x: box.x, y: box.top - size, width: size, height: size,
+      borderColor: color, borderWidth: Math.min(0.6, size / 6)
+    });
+    if (!marked) return;
+    const point = (x, y) => ({ x: box.x + size * x, y: box.top - size * y });
+    const middle = point(0.42, 0.78);
+    const thickness = Math.min(1, size / 6);
+    page.drawLine({ start: point(0.18, 0.52), end: middle, color, thickness });
+    page.drawLine({ start: middle, end: point(0.84, 0.22), color, thickness });
+  }
+
+  function wrapLine(line, measure, width) {
+    const lines = [];
+    let current = "";
+    for (const word of line.trim().split(/ +/)) {
+      const candidate = current ? current + " " + word : word;
+      if (current && measure(candidate) > width) {
+        lines.push(current);
+        current = word;
+      } else {
+        current = candidate;
+      }
+    }
+    lines.push(current);
     return lines;
   }
 
-  function drawField(context, field, value, pageWidth, pageHeight, scale) {
-    const x = field.x * pageWidth * scale;
-    const y = field.y * pageHeight * scale;
-    const width = field.width * pageWidth * scale;
-    const height = field.height * pageHeight * scale;
-    let size = clamp(Number(field.fontSize || 10), 6, 72) * scale;
-    const minimumSize = 5 * scale;
-    const text = String(value == null ? "" : value);
-    if (!text) return;
-
-    context.save();
-    context.beginPath();
-    context.rect(x, y, width, height);
-    context.clip();
-    context.fillStyle = hexColor(field.color);
-    context.textBaseline = "top";
-    context.textAlign = field.align || "left";
-
-    let lines;
+  function drawTextField(page, box, field, value, font, color) {
+    const pdf = window.PDFLib;
+    let size = clamp(Number(field.fontSize) || 10, 6, 72);
+    const measure = (line) => font.widthOfTextAtSize(line, size);
+    let lines = value.split(/\r\n?|\n/).map((line) => line.replace(/\t/g, "    "));
     if (field.overflow === "wrap") {
-      setCanvasFont(context, field, size);
-      lines = wrapText(context, text, width);
-    } else {
-      lines = text.split(/\r?\n/);
-      setCanvasFont(context, field, size);
-      if (field.overflow === "shrink") {
-        while (size > minimumSize) {
-          const longest = Math.max.apply(null, lines.map(function (line) {
-            return context.measureText(line).width;
-          }));
-          const totalHeight = lines.length * size * 1.18;
-          if (longest <= width && totalHeight <= height) break;
-          size -= 0.5 * scale;
-          setCanvasFont(context, field, size);
-        }
-      }
+      lines = lines.flatMap((line) => wrapLine(line, measure, box.width));
+    } else if (field.overflow === "shrink") {
+      while (size > 5 && (lines.some((line) => measure(line) > box.width) ||
+        lines.length * size * 1.18 > box.height)) size = Math.max(5, size - 0.5);
     }
 
     const lineHeight = size * 1.18;
-    const visibleLines = lines.slice(0, Math.max(1, Math.floor(height / lineHeight)));
-    const textHeight = visibleLines.length * lineHeight;
-    let top = y;
-    if (field.verticalAlign === "middle") top = y + Math.max(0, (height - textHeight) / 2);
-    if (field.verticalAlign === "bottom") top = y + Math.max(0, height - textHeight);
-    let textX = x;
-    if (field.align === "center") textX = x + width / 2;
-    if (field.align === "right") textX = x + width;
-    visibleLines.forEach(function (line, index) {
-      context.fillText(line, textX, top + index * lineHeight);
+    lines = lines.slice(0, Math.max(1, Math.floor(box.height / lineHeight)));
+    const spare = Math.max(0, box.height - lines.length * lineHeight);
+    const offset = field.verticalAlign === "bottom" ? spare :
+      field.verticalAlign === "middle" ? spare / 2 : 0;
+    const baseline = box.top - offset - font.heightAtSize(size, { descender: false });
+
+    // PDF kırpma alanı taşan yazıyı gizler; kalan yazı gerçek metindir.
+    page.pushOperators(pdf.pushGraphicsState(),
+      pdf.rectangle(box.x, box.top - box.height, box.width, box.height), pdf.clip(), pdf.endPath());
+    lines.forEach(function (line, index) {
+      if (!line) return;
+      const spareWidth = box.width - measure(line);
+      const x = box.x + (field.align === "right" ? spareWidth :
+        field.align === "center" ? spareWidth / 2 : 0);
+      page.drawText(line, { x, y: baseline - index * lineHeight, font, size, color });
     });
-    context.restore();
+    page.pushOperators(pdf.popGraphicsState());
   }
 
-  function overlayPng(template, pageIndex, item, table, pageWidth, pageHeight) {
-    const scale = 2;
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.ceil(pageWidth * scale);
-    canvas.height = Math.ceil(pageHeight * scale);
-    const context = canvas.getContext("2d");
-    (template.fields || []).filter(function (field) {
-      return Number(field.pageIndex || 0) === pageIndex;
-    }).forEach(function (field) {
-      const value = fieldValue(field, item, table);
+  async function drawPageFields(output, page, fields, item, table, fonts) {
+    if (!fields.length) return;
+    const pdf = window.PDFLib;
+    const frame = pageFrame(page);
+    page.pushOperators(pdf.pushGraphicsState(), pdf.concatTransformationMatrix(...frame.matrix));
+    for (const field of fields) {
+      const box = {
+        x: field.x * frame.width, top: (1 - field.y) * frame.height,
+        width: field.width * frame.width, height: field.height * frame.height
+      };
+      if (!(box.width > 0 && box.height > 0)) continue;
+      const raw = fieldValue(field, item, table);
+      const color = pdfColor(field.color);
       if (field.kind === "checkbox") {
-        drawCheckbox(context, field, value, pageWidth, pageHeight, scale);
+        drawCheckbox(page, box, checkboxMarked(field, raw), color);
       } else {
-        drawField(context, field, value, pageWidth, pageHeight, scale);
+        const value = String(raw ?? "").normalize("NFC");
+        if (!value.trim()) continue;
+        const font = await fieldFont(output, fonts, field);
+        drawTextField(page, box, field, value, font, color);
       }
-    });
-    return new Promise(function (resolve, reject) {
-      canvas.toBlob(function (blob) {
-        if (!blob) {
-          reject(new Error("PDF yazı katmanı oluşturulamadı."));
-          return;
-        }
-        blob.arrayBuffer().then(function (buffer) {
-          resolve(new Uint8Array(buffer));
-        }, reject);
-      }, "image/png");
-    });
+    }
+    page.pushOperators(pdf.popGraphicsState());
   }
 
   function downloadPdf(bytes, fileName) {
@@ -742,6 +741,7 @@
     const source = await window.PDFLib.PDFDocument.load(base64ToBytes(template.pdfData));
     const output = await window.PDFLib.PDFDocument.create();
     const sourceIndices = source.getPageIndices();
+    const fonts = new Map();
 
     for (const item of items) {
       const copiedPages = await output.copyPages(source, sourceIndices);
@@ -751,11 +751,7 @@
         const pageFields = (template.fields || []).filter(function (field) {
           return Number(field.pageIndex || 0) === pageIndex;
         });
-        if (!pageFields.length) continue;
-        const size = page.getSize();
-        const pngBytes = await overlayPng(template, pageIndex, item, table, size.width, size.height);
-        const image = await output.embedPng(pngBytes);
-        page.drawImage(image, { x: 0, y: 0, width: size.width, height: size.height });
+        await drawPageFields(output, page, pageFields, item, table, fonts);
       }
     }
 
