@@ -1933,6 +1933,19 @@ body.is-resizing-column * {
   background: rgba(219, 234, 254, 0.7);
 }
 
+.pdf-field-box:has(.pdf-field-check-preview) {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.pdf-field-check-preview {
+  font-size: 15px;
+  line-height: 1;
+}
+
 .pdf-field-resize {
   position: absolute;
   right: -1px;

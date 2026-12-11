@@ -44,9 +44,11 @@ bölümüne `firebase-database-rules.json` içeriği uygulanmalıdır.
 
 - Yönetici `Düzen > PDF şablonları` bölümünden aktif listeye bir PDF formu
   yükleyebilir.
-- PDF üzerine sürüklenebilir ve boyutlandırılabilir metin alanları eklenir. Her
+- PDF üzerine sürüklenebilir ve boyutlandırılabilir metin ve onay kutusu alanları eklenir. Her
   alan bir liste sütununa, sabit metne, bugünün tarihine veya kullanıcı adına
   bağlanabilir.
+- Onay kutusu, bağlı sütun `true`/`1`/`Evet` ise veya yazılan değerle eşleşirse
+  işaretlenir. Boşsa yalnız kutu basılır; elle doldurulabilir.
 - Yazı tipi, punto, kalınlık, renk, yatay/dikey hizalama ve taşma davranışı
   şablonda saklanır.
 - Normal kullanıcı `Dosya > PDF şablonundan çıktı al` ile checkbox kullanarak

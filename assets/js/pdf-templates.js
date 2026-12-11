@@ -132,6 +132,12 @@
 
   function fieldLabel(field) {
     if (!field) return "Alan";
+    if (field.kind === "checkbox") {
+      const option = sourceOptions().find(function (entry) {
+        return entry.value === fieldSourceValue(field);
+      });
+      return "☐ " + (option ? option.label : "Onay kutusu");
+    }
     const value = fieldSourceValue(field);
     const option = sourceOptions().find(function (entry) { return entry.value === value; });
     if (value === "static") return field.staticText || "Sabit metin";
@@ -167,9 +173,16 @@
       : "Düzenlemek için sayfa üzerindeki bir alanı seçin.";
     if (!field) return;
 
+    const checkbox = field.kind === "checkbox";
+    $("pdf-field-kind").value = checkbox ? "checkbox" : "text";
     $("pdf-field-source").value = fieldSourceValue(field);
     $("pdf-field-static-row").hidden = field.sourceType !== "static";
     $("pdf-field-static").value = field.staticText || "";
+    $("pdf-field-match-row").hidden = !checkbox || field.sourceType !== "column";
+    $("pdf-field-match").value = field.matchValue || "";
+    $("pdf-text-properties").hidden = checkbox;
+    $("pdf-field-bold-row").hidden = checkbox;
+    $("pdf-field-overflow-row").hidden = checkbox;
     $("pdf-field-font").value = field.fontFamily || "Arial";
     $("pdf-field-size").value = field.fontSize || 10;
     $("pdf-field-align").value = field.align || "left";
@@ -193,7 +206,9 @@
         '" data-pdf-field-id="' + escapeHtml(field.id) + '" style="left:' +
         (field.x * 100) + "%;top:" + (field.y * 100) + "%;width:" +
         (field.width * 100) + "%;height:" + (field.height * 100) + '%">' +
-        "<span>" + escapeHtml(fieldLabel(field)) + "</span>" +
+        (field.kind === "checkbox"
+          ? '<span class="pdf-field-check-preview" title="' + escapeHtml(fieldLabel(field)) + '">☐</span>'
+          : "<span>" + escapeHtml(fieldLabel(field)) + "</span>") +
         '<i class="pdf-field-resize" data-pdf-resize></i></div>';
     }).join("");
     syncFieldControls();
@@ -310,7 +325,7 @@
     }
   }
 
-  function addField() {
+  function addField(kind) {
     if (!draft) {
       api.showToast("Önce bir PDF şablonu yükleyin.", true);
       return;
@@ -320,14 +335,16 @@
     });
     const field = {
       id: uid("pdf-field"),
+      kind: kind === "checkbox" ? "checkbox" : "text",
       pageIndex: currentPageIndex,
       sourceType: firstColumn ? "column" : "static",
       columnKey: firstColumn ? firstColumn.value.slice(7) : "",
       staticText: "",
       x: 0.32,
       y: 0.2,
-      width: 0.28,
-      height: 0.045,
+      width: kind === "checkbox" ? 0.025 : 0.28,
+      height: kind === "checkbox" ? 0.018 : 0.045,
+      matchValue: "",
       fontFamily: "Arial",
       fontSize: 10,
       bold: false,
@@ -342,9 +359,10 @@
     renderFields();
   }
 
-  function updateSelectedField() {
+  function updateSelectedField(event) {
     const field = selectedField();
     if (!field) return;
+    field.kind = $("pdf-field-kind").value;
     const source = $("pdf-field-source").value;
     if (source.startsWith("column:")) {
       field.sourceType = "column";
@@ -354,6 +372,7 @@
       field.columnKey = "";
     }
     field.staticText = $("pdf-field-static").value;
+    field.matchValue = $("pdf-field-match").value;
     field.fontFamily = $("pdf-field-font").value;
     field.fontSize = clamp(Number($("pdf-field-size").value || 10), 6, 72);
     field.align = $("pdf-field-align").value;
@@ -362,8 +381,22 @@
     field.overflow = $("pdf-field-overflow").value;
     field.color = $("pdf-field-color").value;
     $("pdf-field-static-row").hidden = field.sourceType !== "static";
+    $("pdf-field-match-row").hidden = field.kind !== "checkbox" || field.sourceType !== "column";
+    const checkbox = field.kind === "checkbox";
+    $("pdf-text-properties").hidden = checkbox;
+    $("pdf-field-bold-row").hidden = checkbox;
+    $("pdf-field-overflow-row").hidden = checkbox;
     markDirty();
-    renderFields();
+    if (event && event.target.id === "pdf-field-kind") {
+      renderFields();
+      return;
+    }
+    const box = $("pdf-template-fields").querySelector(".pdf-field-box.is-selected");
+    if (box) {
+      const label = box.querySelector("span");
+      if (checkbox) label.title = fieldLabel(field);
+      else label.textContent = fieldLabel(field);
+    }
   }
 
   function deleteField() {
@@ -385,7 +418,11 @@
     if (!field) return;
     event.preventDefault();
     selectedFieldId = field.id;
-    renderFields();
+    $("pdf-template-fields").querySelectorAll(".pdf-field-box.is-selected").forEach(function (entry) {
+      entry.classList.remove("is-selected");
+    });
+    box.classList.add("is-selected");
+    syncFieldControls();
 
     const resizing = Boolean(event.target.closest("[data-pdf-resize]"));
     const stageRect = $("pdf-template-stage").getBoundingClientRect();
@@ -397,6 +434,15 @@
       width: field.width,
       height: field.height
     };
+    let frame = 0;
+
+    function paint() {
+      frame = 0;
+      box.style.left = (field.x * 100) + "%";
+      box.style.top = (field.y * 100) + "%";
+      box.style.width = (field.width * 100) + "%";
+      box.style.height = (field.height * 100) + "%";
+    }
 
     function move(moveEvent) {
       const dx = (moveEvent.clientX - startX) / stageRect.width;
@@ -408,15 +454,14 @@
         field.x = clamp(original.x + dx, 0, 1 - field.width);
         field.y = clamp(original.y + dy, 0, 1 - field.height);
       }
-      box.style.left = (field.x * 100) + "%";
-      box.style.top = (field.y * 100) + "%";
-      box.style.width = (field.width * 100) + "%";
-      box.style.height = (field.height * 100) + "%";
+      if (!frame) frame = window.requestAnimationFrame(paint);
     }
 
     function stop() {
       document.removeEventListener("pointermove", move);
       document.removeEventListener("pointerup", stop);
+      if (frame) window.cancelAnimationFrame(frame);
+      paint();
       markDirty();
     }
 
@@ -541,6 +586,33 @@
     return "#" + match[1];
   }
 
+  function checkboxMarked(field, value) {
+    const actual = String(value == null ? "" : value).trim().toLocaleLowerCase("tr-TR");
+    if (field.sourceType === "column" && String(field.matchValue || "").trim()) {
+      return actual === field.matchValue.trim().toLocaleLowerCase("tr-TR");
+    }
+    return ["true", "1", "evet", "onaylandı", "✓", "x"].includes(actual);
+  }
+
+  function drawCheckbox(context, field, value, pageWidth, pageHeight, scale) {
+    const x = field.x * pageWidth * scale;
+    const y = field.y * pageHeight * scale;
+    const size = Math.min(field.width * pageWidth, field.height * pageHeight) * scale;
+    context.save();
+    context.strokeStyle = hexColor(field.color);
+    context.lineWidth = Math.max(1, scale * 0.6);
+    context.strokeRect(x, y, size, size);
+    if (checkboxMarked(field, value)) {
+      context.lineWidth = Math.max(1.5, scale);
+      context.beginPath();
+      context.moveTo(x + size * 0.18, y + size * 0.52);
+      context.lineTo(x + size * 0.42, y + size * 0.78);
+      context.lineTo(x + size * 0.84, y + size * 0.22);
+      context.stroke();
+    }
+    context.restore();
+  }
+
   function setCanvasFont(context, field, size) {
     context.font = (field.bold ? "700 " : "400 ") + size + "px " +
       '"' + (field.fontFamily || "Arial").replaceAll('"', "") + '", sans-serif';
@@ -631,7 +703,12 @@
     (template.fields || []).filter(function (field) {
       return Number(field.pageIndex || 0) === pageIndex;
     }).forEach(function (field) {
-      drawField(context, field, fieldValue(field, item, table), pageWidth, pageHeight, scale);
+      const value = fieldValue(field, item, table);
+      if (field.kind === "checkbox") {
+        drawCheckbox(context, field, value, pageWidth, pageHeight, scale);
+      } else {
+        drawField(context, field, value, pageWidth, pageHeight, scale);
+      }
     });
     return new Promise(function (resolve, reject) {
       canvas.toBlob(function (blob) {
@@ -732,7 +809,8 @@
         selectedFieldId = "";
         renderPage();
       },
-      "add-field": addField,
+      "add-field": function () { addField("text"); },
+      "add-checkbox": function () { addField("checkbox"); },
       "delete-field": deleteField,
       "save-template": saveTemplate,
       "close-export": function () { $("pdf-export-modal").hidden = true; },
@@ -766,11 +844,11 @@
     $("pdf-template-zoom").addEventListener("input", renderPage);
     $("pdf-template-fields").addEventListener("pointerdown", startFieldPointer);
     [
-      "pdf-field-source", "pdf-field-static", "pdf-field-font", "pdf-field-size",
+      "pdf-field-kind", "pdf-field-source", "pdf-field-static", "pdf-field-match", "pdf-field-font", "pdf-field-size",
       "pdf-field-align", "pdf-field-valign", "pdf-field-bold",
       "pdf-field-overflow", "pdf-field-color"
     ].forEach(function (id) {
-      $(id).addEventListener(id === "pdf-field-static" || id === "pdf-field-size" ? "input" : "change", updateSelectedField);
+      $(id).addEventListener(["pdf-field-static", "pdf-field-match", "pdf-field-size"].includes(id) ? "input" : "change", updateSelectedField);
     });
     document.addEventListener("keydown", function (event) {
       if (event.key === "Delete" && !$("pdf-template-modal").hidden &&
@@ -799,6 +877,7 @@
       bytesToBase64: bytesToBase64,
       base64ToBytes: base64ToBytes,
       fieldValue: fieldValue,
+      checkboxMarked: checkboxMarked,
       buildPdfBytes: buildPdfBytes
     }
   };

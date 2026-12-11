@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Ar-Ge Numune Depo - Web Demo</title>
   <link rel="stylesheet" href="assets/vendor/dockview/dockview.css?v=7.0.3">
-  <link rel="stylesheet" href="assets/css/app.css?v=pdf-templates-1">
+  <link rel="stylesheet" href="assets/css/app.css?v=pdf-templates-2">
 </head>
 <body>
   <div id="app" class="app-shell" aria-hidden="true">
@@ -401,6 +401,7 @@
             <button class="icon-button" data-pdf-action="next-page" title="Sonraki sayfa" aria-label="Sonraki sayfa">›</button>
             <span class="pdf-toolbar-separator"></span>
             <button class="button button-muted" data-pdf-action="add-field">+ Metin Alanı</button>
+            <button class="button button-muted" data-pdf-action="add-checkbox">+ Onay Kutusu</button>
             <label class="pdf-zoom-control">Yakınlık
               <input id="pdf-template-zoom" type="range" min="50" max="160" step="10" value="100">
             </label>
@@ -423,13 +424,22 @@
             <span id="pdf-field-help">Düzenlemek için sayfa üzerindeki bir alanı seçin.</span>
           </div>
           <div id="pdf-field-controls" hidden>
+            <label>Alan türü
+              <select id="pdf-field-kind" class="control">
+                <option value="text">Metin</option>
+                <option value="checkbox">Onay kutusu</option>
+              </select>
+            </label>
             <label>Veri kaynağı
               <select id="pdf-field-source" class="control"></select>
             </label>
             <label id="pdf-field-static-row" hidden>Sabit metin
               <input id="pdf-field-static" class="control" autocomplete="off">
             </label>
-            <div class="pdf-property-grid">
+            <label id="pdf-field-match-row" hidden>İşaretlenecek değer
+              <input id="pdf-field-match" class="control" placeholder="Örn. Onaylandı" autocomplete="off">
+            </label>
+            <div id="pdf-text-properties" class="pdf-property-grid">
               <label>Yazı tipi
                 <select id="pdf-field-font" class="control">
                   <option value="Arial">Arial</option>
@@ -456,8 +466,8 @@
                 </select>
               </label>
             </div>
-            <label class="check-label"><input id="pdf-field-bold" type="checkbox"> Kalın yazı</label>
-            <label>Taşan metin
+            <label id="pdf-field-bold-row" class="check-label"><input id="pdf-field-bold" type="checkbox"> Kalın yazı</label>
+            <label id="pdf-field-overflow-row">Taşan metin
               <select id="pdf-field-overflow" class="control">
                 <option value="shrink">Sığana kadar küçült</option>
                 <option value="clip">Alan dışında gösterme</option>
@@ -521,7 +531,7 @@
   <script src="assets/vendor/dockview/dockview.min.js?v=7.0.3"></script>
   <script src="assets/js/dock-layout.js?v=7"></script>
   <script src="assets/js/combobox.js?v=2"></script>
-  <script src="assets/js/pdf-templates.js?v=1"></script>
+  <script src="assets/js/pdf-templates.js?v=2"></script>
   <script src="assets/js/app.js?v=pdf-templates-1"></script>
 </body>
 </html>
