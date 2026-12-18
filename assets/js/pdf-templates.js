@@ -24,6 +24,7 @@
   const previewMetricsFonts = new Map();
   const previewFontLoads = new Map();
   const fontBytesCache = new Map();
+  const fontMetrics = new WeakMap();
   const previewUpdates = new WeakMap();
   let outputPreview = null;
   let exportSequence = 0;
@@ -286,7 +287,7 @@
     $("pdf-field-align").value = field.align || "left";
     $("pdf-field-valign").value = field.verticalAlign || "top";
     $("pdf-field-bold").checked = Boolean(field.bold);
-    $("pdf-field-overflow").value = field.overflow || "shrink";
+    $("pdf-field-overflow").value = overflowMode(field);
     $("pdf-field-color").value = field.color || "#111827";
   }
 
@@ -549,7 +550,7 @@
       bold: false,
       align: "left",
       verticalAlign: "middle",
-      overflow: "shrink",
+      overflow: "clip",
       color: "#111827"
     };
     draft.fields.push(field);
@@ -889,7 +890,11 @@
           return response.arrayBuffer();
         }).catch((error) => { fontBytesCache.delete(file); throw error; }));
       }
-      fonts.set(file, fontBytesCache.get(file).then((bytes) => output.embedFont(bytes, { subset: true }))
+      fonts.set(file, fontBytesCache.get(file).then(async (bytes) => {
+        const font = await output.embedFont(bytes, { subset: true });
+        fontMetrics.set(font, window.fontkit.create(new Uint8Array(bytes)));
+        return font;
+      })
         .catch((error) => { fonts.delete(file); throw error; }));
     }
     return fonts.get(file);
@@ -945,31 +950,64 @@
     return lines;
   }
 
+  // Eski şablonlarda shrink varsayılanı otomatik geliyordu. Yeni varsayılan
+  // sabit punto; küçültme yalnız kullanıcı açıkça fit seçerse uygulanır.
+  function overflowMode(field) {
+    return field.overflow === "fit" || field.overflow === "wrap" ? field.overflow : "clip";
+  }
+
   // Önizleme ve PDF aynı satır bölme, küçültme ve hizalama hesabını kullanır.
   function textLayout(field, value, width, height, measureText) {
     let size = clamp(Number(field.fontSize) || 10, 6, 72);
     const measure = (line) => measureText(line, size);
     let lines = value.split(/\r\n?|\n/).map((line) => line.replace(/\t/g, "    "));
-    if (field.overflow === "wrap") {
+    if (overflowMode(field) === "wrap") {
       lines = lines.flatMap((line) => wrapLine(line, measure, width));
-    } else if (field.overflow === "shrink") {
+    } else if (overflowMode(field) === "fit") {
       while (size > 5 && (lines.some((line) => measure(line) > width) ||
         lines.length * size * 1.18 > height)) size = Math.max(5, size - 0.5);
     }
 
     const lineHeight = size * 1.18;
-    lines = lines.slice(0, Math.max(1, Math.floor(height / lineHeight)));
-    const spare = Math.max(0, height - lines.length * lineHeight);
+    const spare = height - lines.length * lineHeight;
     const offset = field.verticalAlign === "bottom" ? spare :
       field.verticalAlign === "middle" ? spare / 2 : 0;
     return { size, lines, lineHeight, offset };
   }
 
+  // Harflerin gerçek sınırları: satırın görünmeyen font boşlukları alt ve üst
+  // hizalamaya dahil edilmez. Ç, g, p gibi aşağı inen harfler de hesaba katılır.
+  function inkBounds(font, lines, size, lineHeight) {
+    const metrics = fontMetrics.get(font);
+    let top = Infinity, bottom = -Infinity;
+    if (metrics) {
+      const scale = size / metrics.unitsPerEm;
+      lines.forEach((line, index) => {
+        const run = metrics.layout(line);
+        run.glyphs.forEach((glyph, glyphIndex) => {
+          const bounds = glyph.bbox;
+          if (!bounds || bounds.maxY <= bounds.minY) return;
+          const shift = run.positions[glyphIndex].yOffset || 0;
+          top = Math.min(top, index * lineHeight - (bounds.maxY + shift) * scale);
+          bottom = Math.max(bottom, index * lineHeight - (bounds.minY + shift) * scale);
+        });
+      });
+    }
+    if (!Number.isFinite(top)) {
+      top = -font.heightAtSize(size, { descender: false });
+      bottom = (lines.length - 1) * lineHeight;
+    }
+    return { top, bottom };
+  }
+
   function positionedText(field, value, width, height, font) {
-    const { size, lines, lineHeight, offset } = textLayout(field, value, width, height,
+    const { size, lines, lineHeight } = textLayout(field, value, width, height,
       (line, points) => font.widthOfTextAtSize(line, points));
     const measure = (line) => font.widthOfTextAtSize(line, size);
-    const baseline = offset + font.heightAtSize(size, { descender: false });
+    const bounds = inkBounds(font, lines, size, lineHeight);
+    const spare = height - (bounds.bottom - bounds.top);
+    const offset = field.verticalAlign === "bottom" ? spare : field.verticalAlign === "middle" ? spare / 2 : 0;
+    const baseline = offset - bounds.top;
     return { size, lines: lines.map((text, index) => {
       const spareWidth = width - measure(text);
       const x = field.align === "right" ? spareWidth : field.align === "center" ? spareWidth / 2 : 0;
