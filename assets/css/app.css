@@ -1934,12 +1934,81 @@ body.is-resizing-column * {
   background: rgba(219, 234, 254, 0.7);
 }
 
+.pdf-field-selection-rect {
+  position: absolute;
+  pointer-events: none;
+  border: 1px solid #2563eb;
+  background: rgba(37, 99, 235, 0.14);
+  z-index: 10;
+}
+
+.pdf-template-fields.has-group-selection .pdf-field-resize {
+  display: none;
+}
+
+#pdf-group-controls, .pdf-field-clipboard {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pdf-field-clipboard {
+  grid-template-columns: 1fr 1fr;
+}
+
 .pdf-field-box > span {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   pointer-events: none;
+}
+
+/* Use the same embedded font families as the PDF exporter. */
+@font-face {
+  font-family: LiberationSans;
+  src: url('../vendor/pdf-fonts/liberation-fonts-ttf-2.1.5/LiberationSans-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: LiberationSans;
+  src: url('../vendor/pdf-fonts/liberation-fonts-ttf-2.1.5/LiberationSans-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: LiberationSerif;
+  src: url('../vendor/pdf-fonts/liberation-fonts-ttf-2.1.5/LiberationSerif-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: LiberationSerif;
+  src: url('../vendor/pdf-fonts/liberation-fonts-ttf-2.1.5/LiberationSerif-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: LiberationMono;
+  src: url('../vendor/pdf-fonts/liberation-fonts-ttf-2.1.5/LiberationMono-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: LiberationMono;
+  src: url('../vendor/pdf-fonts/liberation-fonts-ttf-2.1.5/LiberationMono-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+
+.pdf-field-box > .pdf-field-text-preview {
+  position: absolute;
+  left: 0;
+  right: 0;
+  white-space: pre;
+  text-overflow: clip;
+  overflow: visible;
 }
 
 .pdf-field-box:has(.pdf-field-check-preview) {

@@ -12,10 +12,15 @@
   let draft = null;
   let currentPageIndex = 0;
   let selectedFieldId = "";
+  const selectedFieldIds = new Set();
+  let fieldClipboard = [];
   let dirty = false;
   let renderSequence = 0;
   let renderTask = null;
   let zoomTimer = 0;
+  let previewScale = 1.15;
+  let measureContext = null;
+  const previewFontLoads = new Map();
   let deleteArmedUntil = 0;
 
   const $ = function (id) {
@@ -60,6 +65,65 @@
     return draft && (draft.fields || []).find(function (field) {
       return field.id === selectedFieldId;
     });
+  }
+
+  function pageFields() {
+    return draft ? (draft.fields || []).filter((field) => Number(field.pageIndex || 0) === currentPageIndex) : [];
+  }
+
+  function selectedFields() {
+    return pageFields().filter((field) => selectedFieldIds.has(field.id));
+  }
+
+  function selectFields(ids) {
+    selectedFieldIds.clear();
+    ids.forEach((id) => selectedFieldIds.add(id));
+    selectedFieldId = ids[ids.length - 1] || "";
+  }
+
+  function fieldBounds(fields) {
+    return {
+      left: Math.min(...fields.map((f) => f.x)),
+      top: Math.min(...fields.map((f) => f.y)),
+      right: Math.max(...fields.map((f) => f.x + f.width)),
+      bottom: Math.max(...fields.map((f) => f.y + f.height))
+    };
+  }
+
+  function copyFields() {
+    const fields = selectedFields();
+    if (!fields.length) return;
+    fieldClipboard = clone(fields);
+    syncFieldControls();
+  }
+
+  function duplicateFields(fields, pageIndex) {
+    if (!fields.length) return [];
+    const bounds = fieldBounds(fields);
+    const offsetX = Math.min(0.012, Math.max(0, 1 - bounds.right));
+    const offsetY = Math.min(0.018, Math.max(0, 1 - bounds.bottom));
+    return fields.map((field) => Object.assign(clone(field), {
+      id: uid("pdf-field"), pageIndex,
+      x: field.x + offsetX, y: field.y + offsetY
+    }));
+  }
+
+  function pasteFields() {
+    if (!draft || !fieldClipboard.length) return;
+    const copies = duplicateFields(fieldClipboard, currentPageIndex);
+    draft.fields.push(...copies);
+    selectFields(copies.map((field) => field.id));
+    markDirty();
+    renderFields();
+  }
+
+  function applyGroupRecord() {
+    const input = $("pdf-group-record");
+    if (!input.value || !input.checkValidity()) return;
+    const number = recordNumber({ recordNumber: input.value });
+    selectedFields().forEach((field) => { field.recordNumber = number; });
+    markDirty();
+    renderFields();
   }
 
   function bytesToBase64(bytes) {
@@ -183,7 +247,18 @@
   function syncFieldControls() {
     const field = selectedField();
     const controls = $("pdf-field-controls");
-    controls.hidden = !field;
+    const group = selectedFields();
+    $("pdf-template-fields").classList.toggle("has-group-selection", group.length > 1);
+    controls.hidden = !field || group.length > 1;
+    $("pdf-group-controls").hidden = group.length < 2;
+    $("pdf-copy-fields").disabled = !group.length;
+    $("pdf-paste-fields").disabled = !draft || !fieldClipboard.length;
+    if (group.length > 1) {
+      $("pdf-field-help").textContent = group.length + " alan seçili";
+      const first = recordNumber(group[0]);
+      $("pdf-group-record").value = group.every((entry) => recordNumber(entry) === first) ? first : "";
+      return;
+    }
     $("pdf-field-help").textContent = field
       ? "Alanı sürükleyebilir, sağ alt köşesinden boyutlandırabilirsiniz."
       : "Düzenlemek için sayfa üzerindeki bir alanı seçin.";
@@ -219,16 +294,61 @@
     layer.innerHTML = (draft.fields || []).filter(function (field) {
       return Number(field.pageIndex || 0) === currentPageIndex;
     }).map(function (field) {
-      return '<div class="pdf-field-box' + (field.id === selectedFieldId ? " is-selected" : "") +
+      return '<div class="pdf-field-box' + (selectedFieldIds.has(field.id) ? " is-selected" : "") +
         '" title="' + escapeHtml(fieldLabel(field)) + '" data-pdf-field-id="' + escapeHtml(field.id) + '" style="left:' +
         (field.x * 100) + "%;top:" + (field.y * 100) + "%;width:" +
         (field.width * 100) + "%;height:" + (field.height * 100) + '%">' +
         (field.kind === "checkbox"
           ? '<span class="pdf-field-check-preview" title="' + escapeHtml(fieldLabel(field)) + '">☐</span>'
-          : "<span>" + escapeHtml(fieldLabel(field)) + "</span>") +
+          : '<span class="pdf-field-text-preview"></span>') +
         '<i class="pdf-field-resize" data-pdf-resize></i></div>';
     }).join("");
+    const fields = new Map(pageFields().map((field) => [field.id, field]));
+    layer.querySelectorAll("[data-pdf-field-id]").forEach((box) => {
+      updateFieldPreview(box, fields.get(box.dataset.pdfFieldId));
+    });
     syncFieldControls();
+  }
+
+  // PDF noktalarını ekrandaki piksele çevir; cihazın piksel oranı yalnız PDF
+  // canvas çözünürlüğünü etkiler, kutu içindeki yazının boyutunu etkilemez.
+  function updateFieldPreview(box, field, loadFont = true) {
+    if (!box || !field || field.kind === "checkbox") return;
+    const label = box.querySelector(".pdf-field-text-preview");
+    if (!label) return;
+    const family = fontFiles[field.fontFamily] || fontFiles.Arial;
+    const weight = field.bold ? "700" : "400";
+    const font = (size) => weight + " " + size + "px " + family;
+    if (!measureContext) measureContext = document.createElement("canvas").getContext("2d");
+    const stage = $("pdf-template-stage");
+    const width = field.width * stage.clientWidth / previewScale;
+    const height = field.height * stage.clientHeight / previewScale;
+    const value = sourceLabel(field);
+    const layout = textLayout(field, value, width, height, (line, size) => {
+      measureContext.font = font(size);
+      return measureContext.measureText(line).width;
+    });
+    Object.assign(label.style, {
+      fontFamily: family + ", sans-serif",
+      fontWeight: weight,
+      fontSize: layout.size * previewScale + "px",
+      lineHeight: layout.lineHeight * previewScale + "px",
+      color: hexColor(field.color),
+      textAlign: field.align || "left",
+      top: layout.offset * previewScale + "px"
+    });
+    label.textContent = layout.lines.join("\n");
+    if (!loadFont || !document.fonts) return;
+    const key = font(10);
+    if (!previewFontLoads.has(key)) {
+      previewFontLoads.set(key, document.fonts.load(key).then(() => {
+        // İlk font yüklemesinden sonra ölçüleri bir kez daha hesapla.
+        const byId = new Map(pageFields().map((entry) => [entry.id, entry]));
+        $("pdf-template-fields").querySelectorAll("[data-pdf-field-id]").forEach((element) => {
+          updateFieldPreview(element, byId.get(element.dataset.pdfFieldId), false);
+        });
+      }).catch(() => {}));
+    }
   }
 
   async function renderPage() {
@@ -267,6 +387,7 @@
     canvas.style.height = Math.ceil(viewport.height) + "px";
     stage.style.width = Math.ceil(viewport.width) + "px";
     stage.style.height = Math.ceil(viewport.height) + "px";
+    previewScale = viewport.scale;
     renderTask = page.render({
       canvasContext: canvas.getContext("2d"),
       viewport: renderViewport
@@ -315,7 +436,7 @@
   async function openDraft(template) {
     draft = clone(template);
     draft.fields = Array.isArray(draft.fields) ? draft.fields : [];
-    selectedFieldId = "";
+    selectFields([]);
     currentPageIndex = 0;
     $("pdf-template-name").value = draft.name || "";
     $("pdf-template-status").textContent = "PDF hazırlanıyor…";
@@ -334,7 +455,7 @@
   function clearDraft() {
     previewDocument = null;
     draft = null;
-    selectedFieldId = "";
+    selectFields([]);
     currentPageIndex = 0;
     $("pdf-template-name").value = "";
     $("pdf-template-status").textContent = "Değişiklik yok";
@@ -372,7 +493,7 @@
         updatedAt: new Date().toISOString()
       };
       previewDocument = documentReference;
-      selectedFieldId = "";
+      selectFields([]);
       currentPageIndex = 0;
       $("pdf-template-name").value = draft.name;
       renderTemplateList();
@@ -414,7 +535,7 @@
       color: "#111827"
     };
     draft.fields.push(field);
-    selectedFieldId = field.id;
+    selectFields([field.id]);
     markDirty();
     renderFields();
   }
@@ -457,78 +578,141 @@
       box.title = fieldLabel(field);
       const label = box.querySelector("span");
       if (checkbox) label.title = fieldLabel(field);
-      else label.textContent = fieldLabel(field);
+      else updateFieldPreview(box, field);
     }
   }
 
   function deleteField() {
-    if (!draft || !selectedFieldId) return;
-    draft.fields = draft.fields.filter(function (field) {
-      return field.id !== selectedFieldId;
-    });
-    selectedFieldId = "";
+    if (!draft || !selectedFieldIds.size) return;
+    draft.fields = draft.fields.filter((field) => !selectedFieldIds.has(field.id));
+    selectFields([]);
     markDirty();
     renderFields();
   }
 
-  function startFieldPointer(event) {
-    const box = event.target.closest("[data-pdf-field-id]");
-    if (!box || !draft) return;
-    const field = (draft.fields || []).find(function (entry) {
-      return entry.id === box.dataset.pdfFieldId;
+  function refreshSelection() {
+    $("pdf-template-fields").querySelectorAll("[data-pdf-field-id]").forEach((box) => {
+      box.classList.toggle("is-selected", selectedFieldIds.has(box.dataset.pdfFieldId));
     });
-    if (!field) return;
-    event.preventDefault();
-    selectedFieldId = field.id;
-    $("pdf-template-fields").querySelectorAll(".pdf-field-box.is-selected").forEach(function (entry) {
-      entry.classList.remove("is-selected");
-    });
-    box.classList.add("is-selected");
     syncFieldControls();
+  }
 
-    const resizing = Boolean(event.target.closest("[data-pdf-resize]"));
+  function trackPointer(event, move, finish) {
+    const pointerId = event.pointerId;
+    function onMove(e) {
+      if (e.pointerId === pointerId) move(e);
+    }
+    function stop(e) {
+      if (e.pointerId !== pointerId) return;
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", stop);
+      document.removeEventListener("pointercancel", stop);
+      finish(e);
+    }
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", stop);
+    document.addEventListener("pointercancel", stop);
+  }
+
+  function startMarquee(event) {
+    const layer = $("pdf-template-fields");
+    const rect = layer.getBoundingClientRect();
+    const point = (e) => ({
+      x: clamp((e.clientX - rect.left) / rect.width, 0, 1),
+      y: clamp((e.clientY - rect.top) / rect.height, 0, 1)
+    });
+    const start = point(event);
+    const previous = event.ctrlKey || event.metaKey ? [...selectedFieldIds] : [];
+    const outline = document.createElement("div");
+    outline.className = "pdf-field-selection-rect";
+    layer.appendChild(outline);
+    selectFields(previous);
+    refreshSelection();
+    function move(e) {
+      const p = point(e);
+      const left = Math.min(start.x, p.x), right = Math.max(start.x, p.x);
+      const top = Math.min(start.y, p.y), bottom = Math.max(start.y, p.y);
+      Object.assign(outline.style, {
+        left: left * 100 + "%", top: top * 100 + "%",
+        width: (right - left) * 100 + "%", height: (bottom - top) * 100 + "%"
+      });
+      const hits = pageFields().filter((f) => f.x >= left && f.y >= top &&
+        f.x + f.width <= right && f.y + f.height <= bottom);
+      selectFields([...new Set(previous.concat(hits.map((f) => f.id)))]);
+      refreshSelection();
+    }
+    trackPointer(event, move, () => outline.remove());
+  }
+
+  function startFieldPointer(event) {
+    if (!draft || event.button !== 0) return;
+    event.preventDefault();
+    // Metin girişinden çıkıp klavye kısayollarını tasarım yüzeyine yönlendir.
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    const box = event.target.closest("[data-pdf-field-id]");
+    if (!box) {
+      startMarquee(event);
+      return;
+    }
+    const field = pageFields().find((entry) => entry.id === box.dataset.pdfFieldId);
+    if (!field) return;
+    if (event.ctrlKey || event.metaKey || event.shiftKey) {
+      const ids = [...selectedFieldIds];
+      selectFields(selectedFieldIds.has(field.id) ? ids.filter((id) => id !== field.id) : ids.concat(field.id));
+      refreshSelection();
+      return;
+    }
+    if (!selectedFieldIds.has(field.id)) selectFields([field.id]);
+    refreshSelection();
+    const resizing = selectedFieldIds.size === 1 && Boolean(event.target.closest("[data-pdf-resize]"));
     const stageRect = $("pdf-template-stage").getBoundingClientRect();
-    const startX = event.clientX;
-    const startY = event.clientY;
-    const original = {
-      x: field.x,
-      y: field.y,
-      width: field.width,
-      height: field.height
-    };
+    const startX = event.clientX, startY = event.clientY;
+    const fields = selectedFields();
+    const bounds = fieldBounds(fields);
+    const elements = new Map(Array.from($("pdf-template-fields").querySelectorAll("[data-pdf-field-id]"),
+      (element) => [element.dataset.pdfFieldId, element]));
+    const originals = fields.map((entry) => ({
+      field: entry, box: elements.get(entry.id),
+      x: entry.x, y: entry.y, width: entry.width, height: entry.height
+    }));
     let frame = 0;
-
+    let moved = false;
     function paint() {
       frame = 0;
-      box.style.left = (field.x * 100) + "%";
-      box.style.top = (field.y * 100) + "%";
-      box.style.width = (field.width * 100) + "%";
-      box.style.height = (field.height * 100) + "%";
+      originals.forEach(({ field: f, box: element }) => {
+        element.style.left = f.x * 100 + "%";
+        element.style.top = f.y * 100 + "%";
+        element.style.width = f.width * 100 + "%";
+        element.style.height = f.height * 100 + "%";
+        if (resizing) updateFieldPreview(element, f, false);
+      });
     }
-
-    function move(moveEvent) {
-      const dx = (moveEvent.clientX - startX) / stageRect.width;
-      const dy = (moveEvent.clientY - startY) / stageRect.height;
+    function move(e) {
+      const dx = (e.clientX - startX) / stageRect.width;
+      const dy = (e.clientY - startY) / stageRect.height;
+      if (!moved && Math.hypot(e.clientX - startX, e.clientY - startY) < 2) return;
+      moved = true;
       if (resizing) {
+        const original = originals[0];
         field.width = clamp(original.width + dx, Math.min(0.001, 1 - field.x), 1 - field.x);
         field.height = clamp(original.height + dy, Math.min(0.001, 1 - field.y), 1 - field.y);
       } else {
-        field.x = clamp(original.x + dx, 0, 1 - field.width);
-        field.y = clamp(original.y + dy, 0, 1 - field.height);
+        const x = clamp(dx, -bounds.left, 1 - bounds.right);
+        const y = clamp(dy, -bounds.top, 1 - bounds.bottom);
+        originals.forEach((entry) => {
+          entry.field.x = entry.x + x;
+          entry.field.y = entry.y + y;
+        });
       }
       if (!frame) frame = window.requestAnimationFrame(paint);
     }
-
-    function stop() {
-      document.removeEventListener("pointermove", move);
-      document.removeEventListener("pointerup", stop);
+    trackPointer(event, move, () => {
       if (frame) window.cancelAnimationFrame(frame);
-      paint();
-      markDirty();
-    }
-
-    document.addEventListener("pointermove", move);
-    document.addEventListener("pointerup", stop);
+      if (moved) {
+        paint();
+        markDirty();
+      }
+    });
   }
 
   function saveTemplate() {
@@ -737,23 +921,31 @@
     return lines;
   }
 
-  function drawTextField(page, box, field, value, font, color) {
-    const pdf = window.PDFLib;
+  // Önizleme ve PDF aynı satır bölme, küçültme ve hizalama hesabını kullanır.
+  function textLayout(field, value, width, height, measureText) {
     let size = clamp(Number(field.fontSize) || 10, 6, 72);
-    const measure = (line) => font.widthOfTextAtSize(line, size);
+    const measure = (line) => measureText(line, size);
     let lines = value.split(/\r\n?|\n/).map((line) => line.replace(/\t/g, "    "));
     if (field.overflow === "wrap") {
-      lines = lines.flatMap((line) => wrapLine(line, measure, box.width));
+      lines = lines.flatMap((line) => wrapLine(line, measure, width));
     } else if (field.overflow === "shrink") {
-      while (size > 5 && (lines.some((line) => measure(line) > box.width) ||
-        lines.length * size * 1.18 > box.height)) size = Math.max(5, size - 0.5);
+      while (size > 5 && (lines.some((line) => measure(line) > width) ||
+        lines.length * size * 1.18 > height)) size = Math.max(5, size - 0.5);
     }
 
     const lineHeight = size * 1.18;
-    lines = lines.slice(0, Math.max(1, Math.floor(box.height / lineHeight)));
-    const spare = Math.max(0, box.height - lines.length * lineHeight);
+    lines = lines.slice(0, Math.max(1, Math.floor(height / lineHeight)));
+    const spare = Math.max(0, height - lines.length * lineHeight);
     const offset = field.verticalAlign === "bottom" ? spare :
       field.verticalAlign === "middle" ? spare / 2 : 0;
+    return { size, lines, lineHeight, offset };
+  }
+
+  function drawTextField(page, box, field, value, font, color) {
+    const pdf = window.PDFLib;
+    const { size, lines, lineHeight, offset } = textLayout(field, value, box.width, box.height,
+      (line, points) => font.widthOfTextAtSize(line, points));
+    const measure = (line) => font.widthOfTextAtSize(line, size);
     const baseline = box.top - offset - font.heightAtSize(size, { descender: false });
 
     // PDF kırpma alanı taşan yazıyı gizler; kalan yazı gerçek metindir.
@@ -872,18 +1064,21 @@
       "previous-page": function () {
         if (!previewDocument) return;
         currentPageIndex = Math.max(0, currentPageIndex - 1);
-        selectedFieldId = "";
+        selectFields([]);
         renderPage();
       },
       "next-page": function () {
         if (!previewDocument) return;
         currentPageIndex = Math.min(previewDocument.numPages - 1, currentPageIndex + 1);
-        selectedFieldId = "";
+        selectFields([]);
         renderPage();
       },
       "add-field": function () { addField("text"); },
       "add-checkbox": function () { addField("checkbox"); },
       "delete-field": deleteField,
+      "copy-fields": copyFields,
+      "paste-fields": pasteFields,
+      "apply-group-record": applyGroupRecord,
       "save-template": saveTemplate,
       "close-export": function () { $("pdf-export-modal").hidden = true; },
       "create-pdf": createPdf
@@ -931,6 +1126,13 @@
       $(id).addEventListener(["pdf-field-static", "pdf-field-match", "pdf-field-size"].includes(id) ? "input" : "change", updateSelectedField);
     });
     document.addEventListener("keydown", function (event) {
+      if (!$("pdf-template-modal").hidden && draft &&
+          !event.target.matches("input, textarea, select, [contenteditable=true]") &&
+          (event.ctrlKey || event.metaKey)) {
+        const action = { a: () => { selectFields(pageFields().map((f) => f.id)); refreshSelection(); },
+          c: copyFields, v: pasteFields }[event.key.toLowerCase()];
+        if (action) { event.preventDefault(); action(); return; }
+      }
       if (event.key === "Delete" && !$("pdf-template-modal").hidden &&
           !event.target.matches("input, textarea, select")) {
         deleteField();
@@ -959,6 +1161,8 @@
       fieldValue: fieldValue,
       checkboxMarked: checkboxMarked,
       recordSlots: recordSlots,
+      duplicateFields: duplicateFields,
+      textLayout: textLayout,
       buildPdfBytes: buildPdfBytes
     }
   };

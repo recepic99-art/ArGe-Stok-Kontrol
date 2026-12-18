@@ -59,6 +59,9 @@ bölümüne `firebase-database-rules.json` içeriği uygulanmalıdır.
   alanları basılmaz. Kapasite aşılınca şablonun tüm sayfaları tekrarlanır.
 - PDF editörü %30–500 yakınlaştırmayı, kaydırıcı ve Ctrl + fare tekerleği ile
   destekler. Alanlar küçük form hücrelerine kadar daraltılabilir.
+- Ctrl+tıklama veya boş alandan dikdörtgen çizerek birden fazla alanı seçin.
+  Ctrl+C/Ctrl+V ile grubu çoğaltın, birlikte sürükleyin ve Kayıt sırası
+  değerini seçili alanlara topluca uygulayın. Ctrl+A sayfadaki alanları seçer.
 - Normal kullanıcı `Dosya > PDF şablonundan çıktı al` ile checkbox kullanarak
   seçtiği satırları tek bir doldurulmuş PDF dosyasına aktarabilir. Checkbox
   seçimi yoksa tıklanmış olan tek satır kullanılır.

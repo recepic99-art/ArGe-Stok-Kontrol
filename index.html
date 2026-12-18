@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Ar-Ge Numune Depo - Web Demo</title>
   <link rel="stylesheet" href="assets/vendor/dockview/dockview.css?v=7.0.3">
-  <link rel="stylesheet" href="assets/css/app.css?v=pdf-templates-4">
+  <link rel="stylesheet" href="assets/css/app.css?v=pdf-templates-6">
 </head>
 <body>
   <div id="app" class="app-shell" aria-hidden="true">
@@ -424,6 +424,17 @@
             <strong>Alan özellikleri</strong>
             <span id="pdf-field-help">Düzenlemek için sayfa üzerindeki bir alanı seçin.</span>
           </div>
+          <div id="pdf-group-controls" hidden>
+            <label>Kayıt sırası
+              <input id="pdf-group-record" class="control" type="number" min="1" max="100" step="1">
+            </label>
+            <button class="button button-primary" data-pdf-action="apply-group-record">Seçili alanlara uygula</button>
+            <button class="button button-danger" data-pdf-action="delete-field">Seçili alanları sil</button>
+          </div>
+          <div class="pdf-field-clipboard">
+            <button class="button button-muted" data-pdf-action="copy-fields" id="pdf-copy-fields" title="Ctrl+C">Kopyala</button>
+            <button class="button button-muted" data-pdf-action="paste-fields" id="pdf-paste-fields" title="Ctrl+V">Yapıştır</button>
+          </div>
           <div id="pdf-field-controls" hidden>
             <label>Alan türü
               <select id="pdf-field-kind" class="control">
@@ -536,7 +547,7 @@
   <script src="assets/vendor/dockview/dockview.min.js?v=7.0.3"></script>
   <script src="assets/js/dock-layout.js?v=7"></script>
   <script src="assets/js/combobox.js?v=2"></script>
-  <script src="assets/js/pdf-templates.js?v=4"></script>
+  <script src="assets/js/pdf-templates.js?v=6"></script>
   <script src="assets/js/app.js?v=pdf-templates-4"></script>
 </body>
 </html>
