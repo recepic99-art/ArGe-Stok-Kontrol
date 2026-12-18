@@ -53,6 +53,8 @@ bölümüne `firebase-database-rules.json` içeriği uygulanmalıdır.
   şablonda saklanır.
 - PDF çıktısında metin seçilebilir ve aranabilir; Türkçe karakterler için
   Liberation fontları gömülür. Onay kutuları vektör olarak çizilir.
+- PDF dışa aktarırken önce üretilen dosya sayfa sayfa önizlenir. `PDF İndir`
+  düğmesi aynı dosyayı indirir; `Geri dön` indirme yapmadan seçim ekranına döner.
 - Aynı sayfada birden fazla form varsa her alanın `Kayıt sırası` değerini
   belirtin (örneğin üst form 1, alt form 2). Aynı numaralı alanlar aynı satırdan
   beslenir. Satırlar checkbox işaretleme sırasıyla yerleşir; kalan boş kayıt

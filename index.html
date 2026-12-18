@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Ar-Ge Numune Depo - Web Demo</title>
   <link rel="stylesheet" href="assets/vendor/dockview/dockview.css?v=7.0.3">
-  <link rel="stylesheet" href="assets/css/app.css?v=pdf-templates-6">
+  <link rel="stylesheet" href="assets/css/app.css?v=pdf-templates-7">
 </head>
 <body>
   <div id="app" class="app-shell" aria-hidden="true">
@@ -523,8 +523,36 @@
       <div id="pdf-export-error" class="inline-error" hidden></div>
       <div class="modal-actions">
         <button class="button button-muted" data-pdf-action="close-export">Vazgeç</button>
-        <button id="pdf-export-submit" class="button button-primary" data-pdf-action="create-pdf">PDF Oluştur</button>
+        <button id="pdf-export-submit" class="button button-primary" data-pdf-action="create-pdf">Önizle</button>
       </div>
+    </section>
+  </div>
+
+  <div id="pdf-output-preview-modal" class="modal-overlay pdf-template-overlay" hidden>
+    <section class="pdf-template-dialog pdf-output-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="pdf-output-preview-title">
+      <header class="pdf-template-header">
+        <div><h2 id="pdf-output-preview-title">PDF Önizleme</h2><p id="pdf-output-preview-name" class="muted"></p></div>
+        <button class="icon-button" data-pdf-action="close-output-preview" aria-label="Kapat">×</button>
+      </header>
+      <div class="pdf-output-preview-body">
+        <div class="pdf-template-toolbar">
+          <button id="pdf-output-prev" class="icon-button" data-pdf-action="output-prev" aria-label="Önceki sayfa" title="Önceki sayfa">‹</button>
+          <span id="pdf-output-page-label">Sayfa 1 / 1</span>
+          <button id="pdf-output-next" class="icon-button" data-pdf-action="output-next" aria-label="Sonraki sayfa" title="Sonraki sayfa">›</button>
+          <label class="pdf-zoom-control">Yakınlık
+            <select id="pdf-output-zoom" class="control"><option value="fit">Sayfaya sığdır</option><option value="100">%100</option><option value="150">%150</option><option value="200">%200</option><option value="300">%300</option></select>
+          </label>
+        </div>
+        <div id="pdf-output-scroll" class="pdf-template-stage-scroll">
+          <canvas id="pdf-output-canvas" hidden></canvas>
+          <div id="pdf-output-status" class="muted" role="status"></div>
+        </div>
+      </div>
+      <footer class="pdf-template-footer">
+        <span class="muted pdf-output-question">Bu PDF'i indirmek istiyor musunuz?</span>
+        <button class="button button-muted" data-pdf-action="close-output-preview">Geri dön</button>
+        <button id="pdf-output-download" class="button button-primary" data-pdf-action="download-output">PDF İndir</button>
+      </footer>
     </section>
   </div>
 
@@ -547,7 +575,7 @@
   <script src="assets/vendor/dockview/dockview.min.js?v=7.0.3"></script>
   <script src="assets/js/dock-layout.js?v=7"></script>
   <script src="assets/js/combobox.js?v=2"></script>
-  <script src="assets/js/pdf-templates.js?v=6"></script>
+  <script src="assets/js/pdf-templates.js?v=7"></script>
   <script src="assets/js/app.js?v=pdf-templates-4"></script>
 </body>
 </html>

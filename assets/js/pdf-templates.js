@@ -21,6 +21,8 @@
   let previewScale = 1.15;
   let measureContext = null;
   const previewFontLoads = new Map();
+  let outputPreview = null;
+  let exportSequence = 0;
   let deleteArmedUntil = 0;
 
   const $ = function (id) {
@@ -810,6 +812,7 @@
     updateExportSummary();
     $("pdf-export-error").hidden = true;
     $("pdf-export-submit").disabled = false;
+    $("pdf-export-submit").textContent = "Önizle";
     $("pdf-export-modal").hidden = false;
   }
 
@@ -1028,9 +1031,108 @@
     return output.save();
   }
 
-  async function generatePdf(template, items, table) {
-    const bytes = await buildPdfBytes(template, items, table);
-    downloadPdf(bytes, (template.name || "PDF Formu") + "-" + items.length + "-kayit.pdf");
+  function closeOutputPreview() {
+    const previous = outputPreview;
+    outputPreview = null;
+    if (previous) {
+      if (previous.renderTask) previous.renderTask.cancel();
+      previous.loading.destroy().catch(() => {});
+    }
+    $("pdf-output-preview-modal").hidden = true;
+    $("pdf-output-canvas").hidden = true;
+    $("pdf-output-canvas").width = 1;
+    $("pdf-output-canvas").height = 1;
+    $("pdf-export-modal").hidden = false;
+  }
+
+  async function renderOutputPage() {
+    const preview = outputPreview;
+    if (!preview || !preview.document) return;
+    const sequence = ++preview.sequence;
+    const status = $("pdf-output-status");
+    const canvas = $("pdf-output-canvas");
+    status.hidden = false;
+    status.textContent = "Sayfa hazırlanıyor…";
+    canvas.hidden = true;
+    $("pdf-output-prev").disabled = preview.page <= 1;
+    $("pdf-output-next").disabled = preview.page >= preview.document.numPages;
+    $("pdf-output-page-label").textContent = "Sayfa " + preview.page + " / " + preview.document.numPages;
+    if (preview.renderTask) {
+      const previous = preview.renderTask;
+      previous.cancel();
+      try { await previous.promise; } catch (_) { /* Önceki çizim iptal edildi. */ }
+    }
+    if (outputPreview !== preview || sequence !== preview.sequence) return;
+    try {
+      const page = await preview.document.getPage(preview.page);
+      if (outputPreview !== preview || sequence !== preview.sequence) return;
+      const base = page.getViewport({ scale: 1 });
+      const scroll = $("pdf-output-scroll");
+      const zoom = $("pdf-output-zoom").value;
+      const scale = zoom === "fit" ? Math.max(0.1, Math.min((scroll.clientWidth - 36) / base.width,
+        (scroll.clientHeight - 36) / base.height)) : Number(zoom) / 100 * 1.15;
+      const viewport = page.getViewport({ scale });
+      const ratio = Math.min(window.devicePixelRatio || 1, 2,
+        Math.sqrt(16000000 / (viewport.width * viewport.height)), 8192 / Math.max(viewport.width, viewport.height));
+      const pixels = page.getViewport({ scale: scale * ratio });
+      canvas.width = Math.ceil(pixels.width);
+      canvas.height = Math.ceil(pixels.height);
+      canvas.style.width = Math.ceil(viewport.width) + "px";
+      canvas.style.height = Math.ceil(viewport.height) + "px";
+      const task = page.render({ canvasContext: canvas.getContext("2d"), viewport: pixels });
+      preview.renderTask = task;
+      await task.promise;
+      if (outputPreview !== preview || sequence !== preview.sequence) return;
+      preview.renderTask = null;
+      status.hidden = true;
+      canvas.hidden = false;
+    } catch (error) {
+      if (outputPreview !== preview || sequence !== preview.sequence || error.name === "RenderingCancelledException") return;
+      status.textContent = "Sayfa önizlenemedi. Başka bir sayfayı deneyebilirsiniz.";
+    }
+  }
+
+  function changeOutputPage(delta) {
+    if (!outputPreview || !outputPreview.document) return;
+    outputPreview.page = clamp(outputPreview.page + delta, 1, outputPreview.document.numPages);
+    $("pdf-output-scroll").scrollTop = 0;
+    renderOutputPage();
+  }
+
+  // İndirme ve önizleme aynı PDF baytlarını kullanır; veriler yeniden okunmaz.
+  async function openOutputPreview(bytes, fileName, sequence) {
+    const pdfjs = await loadPdfJs();
+    if (sequence !== exportSequence) return;
+    const loading = pdfjs.getDocument({ data: bytes.slice(), disableWasm: true });
+    let parsed;
+    try { parsed = await loading.promise; }
+    catch (error) { await loading.destroy().catch(() => {}); throw error; }
+    if (sequence !== exportSequence) {
+      await loading.destroy();
+      return;
+    }
+    outputPreview = { bytes, fileName, loading, document: parsed, page: 1, sequence: 0, renderTask: null };
+    $("pdf-output-preview-name").textContent = fileName;
+    $("pdf-output-zoom").value = "fit";
+    $("pdf-output-scroll").scrollTop = 0;
+    $("pdf-output-scroll").scrollLeft = 0;
+    $("pdf-export-modal").hidden = true;
+    $("pdf-output-preview-modal").hidden = false;
+    $("pdf-output-preview-modal").querySelector('[data-pdf-action="close-output-preview"]').focus();
+    await renderOutputPage();
+  }
+
+  function downloadOutput() {
+    if (!outputPreview) return;
+    downloadPdf(outputPreview.bytes, outputPreview.fileName);
+    closeOutputPreview();
+    $("pdf-export-modal").hidden = true;
+    api.showToast("PDF indirildi.");
+  }
+
+  function closeExport() {
+    exportSequence += 1;
+    $("pdf-export-modal").hidden = true;
   }
 
   async function createPdf() {
@@ -1040,19 +1142,24 @@
     const items = exportItems();
     if (!active || !template || !items.length) return;
     const submit = $("pdf-export-submit");
+    if (submit.disabled) return;
+    const sequence = ++exportSequence;
     submit.disabled = true;
     submit.textContent = "PDF hazırlanıyor…";
     $("pdf-export-error").hidden = true;
     try {
-      await generatePdf(template, items, active.table);
-      $("pdf-export-modal").hidden = true;
-      api.showToast(items.length + " kayıt PDF dosyasına aktarıldı.");
+      const bytes = await buildPdfBytes(template, items, active.table);
+      if (sequence !== exportSequence) return;
+      await openOutputPreview(bytes, (template.name || "PDF Formu") + "-" + items.length + "-kayit.pdf", sequence);
     } catch (error) {
+      if (sequence !== exportSequence) return;
       $("pdf-export-error").textContent = error.message || "PDF oluşturulamadı.";
       $("pdf-export-error").hidden = false;
     } finally {
-      submit.disabled = false;
-      submit.textContent = "PDF Oluştur";
+      if (sequence === exportSequence) {
+        submit.disabled = false;
+        submit.textContent = "Önizle";
+      }
     }
   }
 
@@ -1080,7 +1187,11 @@
       "paste-fields": pasteFields,
       "apply-group-record": applyGroupRecord,
       "save-template": saveTemplate,
-      "close-export": function () { $("pdf-export-modal").hidden = true; },
+      "close-export": closeExport,
+      "close-output-preview": closeOutputPreview,
+      "download-output": downloadOutput,
+      "output-prev": function () { changeOutputPage(-1); },
+      "output-next": function () { changeOutputPage(1); },
       "create-pdf": createPdf
     };
     if (actions[action]) actions[action]();
@@ -1117,6 +1228,7 @@
       setZoom(Number(slider.value) + (event.deltaY < 0 ? 20 : -20), event);
     }, { passive: false });
     $("pdf-export-template").addEventListener("change", updateExportSummary);
+    $("pdf-output-zoom").addEventListener("change", renderOutputPage);
     $("pdf-template-fields").addEventListener("pointerdown", startFieldPointer);
     [
       "pdf-field-kind", "pdf-field-record", "pdf-field-source", "pdf-field-static", "pdf-field-match", "pdf-field-font", "pdf-field-size",
@@ -1138,7 +1250,8 @@
         deleteField();
       }
       if (event.key === "Escape") {
-        if (!$("pdf-export-modal").hidden) $("pdf-export-modal").hidden = true;
+        if (!$("pdf-output-preview-modal").hidden) closeOutputPreview();
+        else if (!$("pdf-export-modal").hidden) closeExport();
         else if (!$("pdf-template-modal").hidden) closeDesigner();
       }
     });

@@ -1778,6 +1778,37 @@ body.is-resizing-column * {
   min-height: 0;
 }
 
+.pdf-output-preview-dialog {
+  width: min(1120px, calc(100vw - 24px));
+}
+
+.pdf-output-preview-body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+#pdf-output-scroll {
+  background: var(--surface-soft);
+  padding: 16px;
+}
+
+#pdf-output-canvas {
+  display: block;
+  margin: 0 auto;
+  background: white;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+}
+
+#pdf-output-status {
+  text-align: center;
+  padding: 16px;
+}
+
+.pdf-output-question {
+  margin-right: auto;
+}
+
 .pdf-template-sidebar,
 .pdf-field-properties {
   min-width: 0;
