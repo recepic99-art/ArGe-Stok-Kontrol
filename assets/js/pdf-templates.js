@@ -19,8 +19,12 @@
   let renderTask = null;
   let zoomTimer = 0;
   let previewScale = 1.15;
-  let measureContext = null;
+  let previewPageSize = null;
+  let previewMetricsDocument = null;
+  const previewMetricsFonts = new Map();
   const previewFontLoads = new Map();
+  const fontBytesCache = new Map();
+  const previewUpdates = new WeakMap();
   let outputPreview = null;
   let exportSequence = 0;
   let deleteArmedUntil = 0;
@@ -302,7 +306,7 @@
         (field.width * 100) + "%;height:" + (field.height * 100) + '%">' +
         (field.kind === "checkbox"
           ? '<span class="pdf-field-check-preview" title="' + escapeHtml(fieldLabel(field)) + '">☐</span>'
-          : '<span class="pdf-field-text-preview"></span>') +
+          : '<svg class="pdf-field-text-preview" aria-hidden="true"></svg>') +
         '<i class="pdf-field-resize" data-pdf-resize></i></div>';
     }).join("");
     const fields = new Map(pageFields().map((field) => [field.id, field]));
@@ -314,42 +318,53 @@
 
   // PDF noktalarını ekrandaki piksele çevir; cihazın piksel oranı yalnız PDF
   // canvas çözünürlüğünü etkiler, kutu içindeki yazının boyutunu etkilemez.
-  function updateFieldPreview(box, field, loadFont = true) {
+  async function updateFieldPreview(box, field) {
     if (!box || !field || field.kind === "checkbox") return;
     const label = box.querySelector(".pdf-field-text-preview");
-    if (!label) return;
+    if (!label || !previewPageSize) return;
+    const sequence = (previewUpdates.get(box) || 0) + 1;
+    previewUpdates.set(box, sequence);
     const family = fontFiles[field.fontFamily] || fontFiles.Arial;
     const weight = field.bold ? "700" : "400";
-    const font = (size) => weight + " " + size + "px " + family;
-    if (!measureContext) measureContext = document.createElement("canvas").getContext("2d");
-    const stage = $("pdf-template-stage");
-    const width = field.width * stage.clientWidth / previewScale;
-    const height = field.height * stage.clientHeight / previewScale;
-    const value = sourceLabel(field);
-    const layout = textLayout(field, value, width, height, (line, size) => {
-      measureContext.font = font(size);
-      return measureContext.measureText(line).width;
-    });
-    Object.assign(label.style, {
-      fontFamily: family + ", sans-serif",
-      fontWeight: weight,
-      fontSize: layout.size * previewScale + "px",
-      lineHeight: layout.lineHeight * previewScale + "px",
-      color: hexColor(field.color),
-      textAlign: field.align || "left",
-      top: layout.offset * previewScale + "px"
-    });
-    label.textContent = layout.lines.join("\n");
-    if (!loadFont || !document.fonts) return;
-    const key = font(10);
-    if (!previewFontLoads.has(key)) {
-      previewFontLoads.set(key, document.fonts.load(key).then(() => {
-        // İlk font yüklemesinden sonra ölçüleri bir kez daha hesapla.
-        const byId = new Map(pageFields().map((entry) => [entry.id, entry]));
-        $("pdf-template-fields").querySelectorAll("[data-pdf-field-id]").forEach((element) => {
-          updateFieldPreview(element, byId.get(element.dataset.pdfFieldId), false);
-        });
-      }).catch(() => {}));
+    try {
+      if (!previewMetricsDocument) previewMetricsDocument = window.PDFLib.PDFDocument.create();
+      const fontKey = weight + " 10px " + family;
+      if (document.fonts && !previewFontLoads.has(fontKey)) {
+        previewFontLoads.set(fontKey, document.fonts.load(fontKey));
+      }
+      const [font] = await Promise.all([
+        fieldFont(await previewMetricsDocument, previewMetricsFonts, field),
+        previewFontLoads.get(fontKey)
+      ]);
+      if (!box.isConnected || previewUpdates.get(box) !== sequence) return;
+      const width = field.width * previewPageSize.width;
+      const height = field.height * previewPageSize.height;
+      if (!(width > 0 && height > 0)) return;
+      const active = activeReference();
+      const slot = recordSlots(draft).indexOf(recordNumber(field));
+      const sampleItems = $("pdf-template-sample").checked ? exportItems() : [];
+      const item = sampleItems[slot];
+      const value = sampleItems.length && active
+        ? (item ? String(fieldValue(field, item, active.table) ?? "") : "") : sourceLabel(field);
+      const layout = positionedText(field, value.normalize("NFC"), width, height, font);
+      label.setAttribute("viewBox", "0 0 " + width + " " + height);
+      label.setAttribute("preserveAspectRatio", "none");
+      label.replaceChildren();
+      for (const line of layout.lines) {
+        const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        text.setAttribute("x", line.x);
+        text.setAttribute("y", line.y);
+        text.setAttribute("font-size", layout.size);
+        text.setAttribute("font-family", family);
+        text.setAttribute("font-weight", weight);
+        text.setAttribute("fill", hexColor(field.color));
+        text.setAttribute("xml:space", "preserve");
+        text.textContent = line.text;
+        label.appendChild(text);
+      }
+    } catch (_) {
+      // Font yüklenemezse yanlış hizalanmış bir önizleme göstermeyiz.
+      if (previewUpdates.get(box) === sequence) label.replaceChildren();
     }
   }
 
@@ -390,6 +405,7 @@
     stage.style.width = Math.ceil(viewport.width) + "px";
     stage.style.height = Math.ceil(viewport.height) + "px";
     previewScale = viewport.scale;
+    previewPageSize = { width: viewport.width / previewScale, height: viewport.height / previewScale };
     renderTask = page.render({
       canvasContext: canvas.getContext("2d"),
       viewport: renderViewport
@@ -578,8 +594,8 @@
     const box = $("pdf-template-fields").querySelector(".pdf-field-box.is-selected");
     if (box) {
       box.title = fieldLabel(field);
-      const label = box.querySelector("span");
-      if (checkbox) label.title = fieldLabel(field);
+      const label = box.querySelector(".pdf-field-check-preview");
+      if (checkbox && label) label.title = fieldLabel(field);
       else updateFieldPreview(box, field);
     }
   }
@@ -686,7 +702,7 @@
         element.style.top = f.y * 100 + "%";
         element.style.width = f.width * 100 + "%";
         element.style.height = f.height * 100 + "%";
-        if (resizing) updateFieldPreview(element, f, false);
+        if (resizing) updateFieldPreview(element, f);
       });
     }
     function move(e) {
@@ -867,9 +883,14 @@
     if (!fonts.has(file)) {
       if (!window.fontkit) throw new Error("PDF yazı tipi kitaplığı yüklenemedi.");
       output.registerFontkit(window.fontkit);
-      const response = await fetch(new URL(fontDirectory + file, document.baseURI));
-      if (!response.ok) throw new Error("PDF yazı tipi yüklenemedi.");
-      fonts.set(file, await output.embedFont(await response.arrayBuffer(), { subset: true }));
+      if (!fontBytesCache.has(file)) {
+        fontBytesCache.set(file, fetch(new URL(fontDirectory + file, document.baseURI)).then((response) => {
+          if (!response.ok) throw new Error("PDF yazı tipi yüklenemedi.");
+          return response.arrayBuffer();
+        }).catch((error) => { fontBytesCache.delete(file); throw error; }));
+      }
+      fonts.set(file, fontBytesCache.get(file).then((bytes) => output.embedFont(bytes, { subset: true }))
+        .catch((error) => { fonts.delete(file); throw error; }));
     }
     return fonts.get(file);
   }
@@ -944,22 +965,28 @@
     return { size, lines, lineHeight, offset };
   }
 
-  function drawTextField(page, box, field, value, font, color) {
-    const pdf = window.PDFLib;
-    const { size, lines, lineHeight, offset } = textLayout(field, value, box.width, box.height,
+  function positionedText(field, value, width, height, font) {
+    const { size, lines, lineHeight, offset } = textLayout(field, value, width, height,
       (line, points) => font.widthOfTextAtSize(line, points));
     const measure = (line) => font.widthOfTextAtSize(line, size);
-    const baseline = box.top - offset - font.heightAtSize(size, { descender: false });
+    const baseline = offset + font.heightAtSize(size, { descender: false });
+    return { size, lines: lines.map((text, index) => {
+      const spareWidth = width - measure(text);
+      const x = field.align === "right" ? spareWidth : field.align === "center" ? spareWidth / 2 : 0;
+      return { text, x, y: baseline + index * lineHeight };
+    }) };
+  }
+
+  function drawTextField(page, box, field, value, font, color) {
+    const pdf = window.PDFLib;
+    const { size, lines } = positionedText(field, value, box.width, box.height, font);
 
     // PDF kırpma alanı taşan yazıyı gizler; kalan yazı gerçek metindir.
     page.pushOperators(pdf.pushGraphicsState(),
       pdf.rectangle(box.x, box.top - box.height, box.width, box.height), pdf.clip(), pdf.endPath());
-    lines.forEach(function (line, index) {
-      if (!line) return;
-      const spareWidth = box.width - measure(line);
-      const x = box.x + (field.align === "right" ? spareWidth :
-        field.align === "center" ? spareWidth / 2 : 0);
-      page.drawText(line, { x, y: baseline - index * lineHeight, font, size, color });
+    lines.forEach(function (line) {
+      if (!line.text) return;
+      page.drawText(line.text, { x: box.x + line.x, y: box.top - line.y, font, size, color });
     });
     page.pushOperators(pdf.popGraphicsState());
   }
@@ -1032,6 +1059,7 @@
   }
 
   function closeOutputPreview() {
+    window.clearTimeout(outputZoomTimer);
     const previous = outputPreview;
     outputPreview = null;
     if (previous) {
@@ -1068,9 +1096,12 @@
       if (outputPreview !== preview || sequence !== preview.sequence) return;
       const base = page.getViewport({ scale: 1 });
       const scroll = $("pdf-output-scroll");
-      const zoom = $("pdf-output-zoom").value;
-      const scale = zoom === "fit" ? Math.max(0.1, Math.min((scroll.clientWidth - 36) / base.width,
-        (scroll.clientHeight - 36) / base.height)) : Number(zoom) / 100 * 1.15;
+      const zoom = $("pdf-output-zoom");
+      const fitScale = Math.max(0.1, Math.min((scroll.clientWidth - 36) / base.width,
+        (scroll.clientHeight - 36) / base.height));
+      if (preview.fit) zoom.value = clamp(Math.round(fitScale / 1.15 * 100), Number(zoom.min), Number(zoom.max));
+      const scale = Number(zoom.value) / 100 * 1.15;
+      $("pdf-output-zoom-value").textContent = zoom.value + "%";
       const viewport = page.getViewport({ scale });
       const ratio = Math.min(window.devicePixelRatio || 1, 2,
         Math.sqrt(16000000 / (viewport.width * viewport.height)), 8192 / Math.max(viewport.width, viewport.height));
@@ -1111,9 +1142,9 @@
       await loading.destroy();
       return;
     }
-    outputPreview = { bytes, fileName, loading, document: parsed, page: 1, sequence: 0, renderTask: null };
+    outputPreview = { bytes, fileName, loading, document: parsed, page: 1, sequence: 0, renderTask: null, fit: true };
     $("pdf-output-preview-name").textContent = fileName;
-    $("pdf-output-zoom").value = "fit";
+    $("pdf-output-zoom").value = "100";
     $("pdf-output-scroll").scrollTop = 0;
     $("pdf-output-scroll").scrollLeft = 0;
     $("pdf-export-modal").hidden = true;
@@ -1128,6 +1159,28 @@
     closeOutputPreview();
     $("pdf-export-modal").hidden = true;
     api.showToast("PDF indirildi.");
+  }
+
+  function openNativePdfViewer() {
+    if (!outputPreview) return;
+    const url = URL.createObjectURL(new Blob([outputPreview.bytes], { type: "application/pdf" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  let outputZoomTimer = 0;
+  function setOutputZoom(value) {
+    if (!outputPreview) return;
+    outputPreview.fit = false;
+    const zoom = $("pdf-output-zoom");
+    zoom.value = clamp(Number(value), Number(zoom.min), Number(zoom.max));
+    $("pdf-output-zoom-value").textContent = zoom.value + "%";
+    window.clearTimeout(outputZoomTimer);
+    outputZoomTimer = window.setTimeout(renderOutputPage, 90);
   }
 
   function closeExport() {
@@ -1190,6 +1243,8 @@
       "close-export": closeExport,
       "close-output-preview": closeOutputPreview,
       "download-output": downloadOutput,
+      "native-pdf-viewer": openNativePdfViewer,
+      "output-fit": function () { if (outputPreview) { outputPreview.fit = true; renderOutputPage(); } },
       "output-prev": function () { changeOutputPage(-1); },
       "output-next": function () { changeOutputPage(1); },
       "create-pdf": createPdf
@@ -1228,7 +1283,13 @@
       setZoom(Number(slider.value) + (event.deltaY < 0 ? 20 : -20), event);
     }, { passive: false });
     $("pdf-export-template").addEventListener("change", updateExportSummary);
-    $("pdf-output-zoom").addEventListener("change", renderOutputPage);
+    $("pdf-template-sample").addEventListener("change", renderFields);
+    $("pdf-output-zoom").addEventListener("input", function () { setOutputZoom(this.value); });
+    $("pdf-output-scroll").addEventListener("wheel", function (event) {
+      if (!event.ctrlKey || !outputPreview) return;
+      event.preventDefault();
+      setOutputZoom(Number($("pdf-output-zoom").value) + (event.deltaY < 0 ? 20 : -20));
+    }, { passive: false });
     $("pdf-template-fields").addEventListener("pointerdown", startFieldPointer);
     [
       "pdf-field-kind", "pdf-field-record", "pdf-field-source", "pdf-field-static", "pdf-field-match", "pdf-field-font", "pdf-field-size",
@@ -1276,6 +1337,7 @@
       recordSlots: recordSlots,
       duplicateFields: duplicateFields,
       textLayout: textLayout,
+      positionedText: positionedText,
       buildPdfBytes: buildPdfBytes
     }
   };

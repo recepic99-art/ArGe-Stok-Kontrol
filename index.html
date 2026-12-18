@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Ar-Ge Numune Depo - Web Demo</title>
   <link rel="stylesheet" href="assets/vendor/dockview/dockview.css?v=7.0.3">
-  <link rel="stylesheet" href="assets/css/app.css?v=pdf-templates-7">
+  <link rel="stylesheet" href="assets/css/app.css?v=pdf-templates-8">
 </head>
 <body>
   <div id="app" class="app-shell" aria-hidden="true">
@@ -402,6 +402,7 @@
             <span class="pdf-toolbar-separator"></span>
             <button class="button button-muted" data-pdf-action="add-field">+ Metin Alanı</button>
             <button class="button button-muted" data-pdf-action="add-checkbox">+ Onay Kutusu</button>
+            <label class="check-label" title="Seçili kayıtların değerlerini göster"><input id="pdf-template-sample" type="checkbox"> Kayıt verisi</label>
             <label class="pdf-zoom-control" title="Ctrl + fare tekerleği">Yakınlık
               <input id="pdf-template-zoom" type="range" min="30" max="500" step="10" value="100">
               <output id="pdf-template-zoom-value">100%</output>
@@ -540,8 +541,11 @@
           <span id="pdf-output-page-label">Sayfa 1 / 1</span>
           <button id="pdf-output-next" class="icon-button" data-pdf-action="output-next" aria-label="Sonraki sayfa" title="Sonraki sayfa">›</button>
           <label class="pdf-zoom-control">Yakınlık
-            <select id="pdf-output-zoom" class="control"><option value="fit">Sayfaya sığdır</option><option value="100">%100</option><option value="150">%150</option><option value="200">%200</option><option value="300">%300</option></select>
+            <input id="pdf-output-zoom" type="range" min="15" max="500" step="1" value="100">
+            <output id="pdf-output-zoom-value">100%</output>
           </label>
+          <button class="button button-muted" data-pdf-action="output-fit">Sayfaya sığdır</button>
+          <button class="button button-muted" data-pdf-action="native-pdf-viewer">PDF okuyucuda aç</button>
         </div>
         <div id="pdf-output-scroll" class="pdf-template-stage-scroll">
           <canvas id="pdf-output-canvas" hidden></canvas>
@@ -575,7 +579,7 @@
   <script src="assets/vendor/dockview/dockview.min.js?v=7.0.3"></script>
   <script src="assets/js/dock-layout.js?v=7"></script>
   <script src="assets/js/combobox.js?v=2"></script>
-  <script src="assets/js/pdf-templates.js?v=7"></script>
+  <script src="assets/js/pdf-templates.js?v=8"></script>
   <script src="assets/js/app.js?v=pdf-templates-4"></script>
 </body>
 </html>
