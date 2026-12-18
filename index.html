@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Ar-Ge Numune Depo - Web Demo</title>
   <link rel="stylesheet" href="assets/vendor/dockview/dockview.css?v=7.0.3">
-  <link rel="stylesheet" href="assets/css/app.css?v=pdf-templates-2">
+  <link rel="stylesheet" href="assets/css/app.css?v=pdf-templates-4">
 </head>
 <body>
   <div id="app" class="app-shell" aria-hidden="true">
@@ -402,8 +402,9 @@
             <span class="pdf-toolbar-separator"></span>
             <button class="button button-muted" data-pdf-action="add-field">+ Metin Alanı</button>
             <button class="button button-muted" data-pdf-action="add-checkbox">+ Onay Kutusu</button>
-            <label class="pdf-zoom-control">Yakınlık
-              <input id="pdf-template-zoom" type="range" min="50" max="160" step="10" value="100">
+            <label class="pdf-zoom-control" title="Ctrl + fare tekerleği">Yakınlık
+              <input id="pdf-template-zoom" type="range" min="30" max="500" step="10" value="100">
+              <output id="pdf-template-zoom-value">100%</output>
             </label>
           </div>
           <div id="pdf-template-stage-scroll" class="pdf-template-stage-scroll">
@@ -432,6 +433,9 @@
             </label>
             <label>Veri kaynağı
               <select id="pdf-field-source" class="control"></select>
+            </label>
+            <label>Kayıt sırası
+              <input id="pdf-field-record" class="control" type="number" min="1" max="100" step="1" value="1">
             </label>
             <label id="pdf-field-static-row" hidden>Sabit metin
               <input id="pdf-field-static" class="control" autocomplete="off">
@@ -503,7 +507,7 @@
       </label>
       <div class="pdf-export-summary">
         <strong id="pdf-export-count"></strong>
-        <span>Her kayıt için şablonun ayrı bir kopyası aynı PDF dosyasına eklenecek.</span>
+        <span id="pdf-export-pages"></span>
       </div>
       <div id="pdf-export-error" class="inline-error" hidden></div>
       <div class="modal-actions">
@@ -532,7 +536,7 @@
   <script src="assets/vendor/dockview/dockview.min.js?v=7.0.3"></script>
   <script src="assets/js/dock-layout.js?v=7"></script>
   <script src="assets/js/combobox.js?v=2"></script>
-  <script src="assets/js/pdf-templates.js?v=3"></script>
-  <script src="assets/js/app.js?v=pdf-templates-1"></script>
+  <script src="assets/js/pdf-templates.js?v=4"></script>
+  <script src="assets/js/app.js?v=pdf-templates-4"></script>
 </body>
 </html>

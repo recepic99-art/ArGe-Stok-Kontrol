@@ -1914,9 +1914,10 @@ body.is-resizing-column * {
   position: absolute;
   display: flex;
   align-items: flex-start;
-  min-width: 28px;
-  min-height: 18px;
-  padding: 2px 4px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
   overflow: hidden;
   border: 1px dashed rgba(37, 99, 235, 0.72);
   color: #1d4ed8;
@@ -1931,6 +1932,14 @@ body.is-resizing-column * {
   border-style: solid;
   outline: 2px solid rgba(37, 99, 235, 0.22);
   background: rgba(219, 234, 254, 0.7);
+}
+
+.pdf-field-box > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
 }
 
 .pdf-field-box:has(.pdf-field-check-preview) {
@@ -1950,8 +1959,10 @@ body.is-resizing-column * {
   position: absolute;
   right: -1px;
   bottom: -1px;
-  width: 11px;
-  height: 11px;
+  width: 7px;
+  height: 7px;
+  max-width: 60%;
+  max-height: 60%;
   border: 1px solid white;
   background: var(--primary);
   cursor: nwse-resize;

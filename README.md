@@ -53,6 +53,12 @@ bölümüne `firebase-database-rules.json` içeriği uygulanmalıdır.
   şablonda saklanır.
 - PDF çıktısında metin seçilebilir ve aranabilir; Türkçe karakterler için
   Liberation fontları gömülür. Onay kutuları vektör olarak çizilir.
+- Aynı sayfada birden fazla form varsa her alanın `Kayıt sırası` değerini
+  belirtin (örneğin üst form 1, alt form 2). Aynı numaralı alanlar aynı satırdan
+  beslenir. Satırlar checkbox işaretleme sırasıyla yerleşir; kalan boş kayıt
+  alanları basılmaz. Kapasite aşılınca şablonun tüm sayfaları tekrarlanır.
+- PDF editörü %30–500 yakınlaştırmayı, kaydırıcı ve Ctrl + fare tekerleği ile
+  destekler. Alanlar küçük form hücrelerine kadar daraltılabilir.
 - Normal kullanıcı `Dosya > PDF şablonundan çıktı al` ile checkbox kullanarak
   seçtiği satırları tek bir doldurulmuş PDF dosyasına aktarabilir. Checkbox
   seçimi yoksa tıklanmış olan tek satır kullanılır.

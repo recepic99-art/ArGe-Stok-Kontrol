@@ -3091,9 +3091,8 @@
       getOutputItems: function () {
         const active = activeTableReference();
         if (!active) return [];
-        const checked = active.table.items.filter(function (item) {
-          return ui.checkedIds.has(item.id);
-        });
+        const byId = new Map(active.table.items.map((item) => [item.id, item]));
+        const checked = Array.from(ui.checkedIds, (id) => byId.get(id)).filter(Boolean);
         if (checked.length) return checked;
         const activeItem = active.table.items.find(function (item) {
           return item.id === ui.activeItemId;

@@ -14,6 +14,8 @@
   let selectedFieldId = "";
   let dirty = false;
   let renderSequence = 0;
+  let renderTask = null;
+  let zoomTimer = 0;
   let deleteArmedUntil = 0;
 
   const $ = function (id) {
@@ -130,7 +132,21 @@
     return field.sourceType || "";
   }
 
+  function recordNumber(field) {
+    return clamp(Math.trunc(Number(field.recordNumber) || 1), 1, 100);
+  }
+
+  // Aynı sıra numarasındaki alanlar aynı kaydı kullanır; eski şablonlar 1'dir.
+  function recordSlots(template) {
+    const numbers = (template.fields || []).map(recordNumber);
+    return [...new Set(numbers.length ? numbers : [1])].sort((a, b) => a - b);
+  }
+
   function fieldLabel(field) {
+    return "[" + recordNumber(field || {}) + "] " + sourceLabel(field);
+  }
+
+  function sourceLabel(field) {
     if (!field) return "Alan";
     if (field.kind === "checkbox") {
       const option = sourceOptions().find(function (entry) {
@@ -175,6 +191,7 @@
 
     const checkbox = field.kind === "checkbox";
     $("pdf-field-kind").value = checkbox ? "checkbox" : "text";
+    $("pdf-field-record").value = recordNumber(field);
     $("pdf-field-source").value = fieldSourceValue(field);
     $("pdf-field-static-row").hidden = field.sourceType !== "static";
     $("pdf-field-static").value = field.staticText || "";
@@ -203,7 +220,7 @@
       return Number(field.pageIndex || 0) === currentPageIndex;
     }).map(function (field) {
       return '<div class="pdf-field-box' + (field.id === selectedFieldId ? " is-selected" : "") +
-        '" data-pdf-field-id="' + escapeHtml(field.id) + '" style="left:' +
+        '" title="' + escapeHtml(fieldLabel(field)) + '" data-pdf-field-id="' + escapeHtml(field.id) + '" style="left:' +
         (field.x * 100) + "%;top:" + (field.y * 100) + "%;width:" +
         (field.width * 100) + "%;height:" + (field.height * 100) + '%">' +
         (field.kind === "checkbox"
@@ -216,6 +233,12 @@
 
   async function renderPage() {
     const sequence = ++renderSequence;
+    if (renderTask) {
+      const previous = renderTask;
+      previous.cancel();
+      try { await previous.promise; } catch (_) { /* Önceki çizim iptal edildi. */ }
+      if (sequence !== renderSequence) return;
+    }
     const stage = $("pdf-template-stage");
     const empty = $("pdf-template-empty");
     if (!previewDocument || !draft) {
@@ -229,9 +252,13 @@
     const pageCount = previewDocument.numPages;
     currentPageIndex = clamp(currentPageIndex, 0, pageCount - 1);
     const page = await previewDocument.getPage(currentPageIndex + 1);
+    if (sequence !== renderSequence) return;
     const zoom = Number($("pdf-template-zoom").value || 100) / 100;
     const viewport = page.getViewport({ scale: 1.15 * zoom });
-    const pixelRatio = Math.min(2, window.devicePixelRatio || 1);
+    // Büyük yakınlaştırmalarda devasa canvas ayırıp tarayıcıyı kilitleme.
+    const pixelRatio = Math.min(2, window.devicePixelRatio || 1,
+      Math.sqrt(16000000 / (viewport.width * viewport.height)),
+      8192 / Math.max(viewport.width, viewport.height));
     const renderViewport = page.getViewport({ scale: 1.15 * zoom * pixelRatio });
     const canvas = $("pdf-template-canvas");
     canvas.width = Math.ceil(renderViewport.width);
@@ -240,10 +267,19 @@
     canvas.style.height = Math.ceil(viewport.height) + "px";
     stage.style.width = Math.ceil(viewport.width) + "px";
     stage.style.height = Math.ceil(viewport.height) + "px";
-    await page.render({
+    renderTask = page.render({
       canvasContext: canvas.getContext("2d"),
       viewport: renderViewport
-    }).promise;
+    });
+    const task = renderTask;
+    try { await task.promise; }
+    catch (error) {
+      if (sequence !== renderSequence || error.name === "RenderingCancelledException") return;
+      api.showToast("PDF önizlemesi oluşturulamadı.", true);
+      return;
+    } finally {
+      if (renderTask === task) renderTask = null;
+    }
     if (sequence !== renderSequence) return;
 
     stage.hidden = false;
@@ -251,6 +287,29 @@
     $("pdf-template-page-label").textContent = "Sayfa " +
       (currentPageIndex + 1) + " / " + pageCount;
     renderFields();
+  }
+
+  function setZoom(value, event) {
+    const slider = $("pdf-template-zoom");
+    const scroll = $("pdf-template-stage-scroll");
+    const stage = $("pdf-template-stage");
+    const rect = stage.getBoundingClientRect();
+    const bounds = scroll.getBoundingClientRect();
+    const x = event ? event.clientX : bounds.left + bounds.width / 2;
+    const y = event ? event.clientY : bounds.top + bounds.height / 2;
+    const relativeX = rect.width ? (x - rect.left) / rect.width : 0;
+    const relativeY = rect.height ? (y - rect.top) / rect.height : 0;
+    slider.value = clamp(Number(value), Number(slider.min), Number(slider.max));
+    $("pdf-template-zoom-value").textContent = slider.value + "%";
+    window.clearTimeout(zoomTimer);
+    zoomTimer = window.setTimeout(async function () {
+      const sequence = renderSequence + 1;
+      await renderPage();
+      if (stage.hidden || sequence !== renderSequence) return;
+      const next = stage.getBoundingClientRect();
+      scroll.scrollLeft += next.left + relativeX * next.width - x;
+      scroll.scrollTop += next.top + relativeY * next.height - y;
+    }, 90);
   }
 
   async function openDraft(template) {
@@ -337,6 +396,7 @@
       id: uid("pdf-field"),
       kind: kind === "checkbox" ? "checkbox" : "text",
       pageIndex: currentPageIndex,
+      recordNumber: selectedField() ? recordNumber(selectedField()) : 1,
       sourceType: firstColumn ? "column" : "static",
       columnKey: firstColumn ? firstColumn.value.slice(7) : "",
       staticText: "",
@@ -363,6 +423,7 @@
     const field = selectedField();
     if (!field) return;
     field.kind = $("pdf-field-kind").value;
+    field.recordNumber = recordNumber({ recordNumber: $("pdf-field-record").value });
     const source = $("pdf-field-source").value;
     if (source.startsWith("column:")) {
       field.sourceType = "column";
@@ -393,6 +454,7 @@
     }
     const box = $("pdf-template-fields").querySelector(".pdf-field-box.is-selected");
     if (box) {
+      box.title = fieldLabel(field);
       const label = box.querySelector("span");
       if (checkbox) label.title = fieldLabel(field);
       else label.textContent = fieldLabel(field);
@@ -448,8 +510,8 @@
       const dx = (moveEvent.clientX - startX) / stageRect.width;
       const dy = (moveEvent.clientY - startY) / stageRect.height;
       if (resizing) {
-        field.width = clamp(original.width + dx, 0.03, 1 - field.x);
-        field.height = clamp(original.height + dy, 0.02, 1 - field.y);
+        field.width = clamp(original.width + dx, Math.min(0.001, 1 - field.x), 1 - field.x);
+        field.height = clamp(original.height + dy, Math.min(0.001, 1 - field.y), 1 - field.y);
       } else {
         field.x = clamp(original.x + dx, 0, 1 - field.width);
         field.y = clamp(original.y + dy, 0, 1 - field.height);
@@ -561,10 +623,20 @@
         escapeHtml(template.name) + "</option>";
     }).join("");
     $("pdf-export-context").textContent = active.table.name;
-    $("pdf-export-count").textContent = items.length + " kayıt PDF'e aktarılacak";
+    updateExportSummary();
     $("pdf-export-error").hidden = true;
     $("pdf-export-submit").disabled = false;
     $("pdf-export-modal").hidden = false;
+  }
+
+  function updateExportSummary() {
+    const template = templates().find((entry) => entry.id === $("pdf-export-template").value);
+    if (!template) return;
+    const count = exportItems().length;
+    const capacity = recordSlots(template).length;
+    $("pdf-export-count").textContent = count + " kayıt PDF'e aktarılacak";
+    $("pdf-export-pages").textContent = "Şablon başına " + capacity + " kayıt · " +
+      Math.ceil(count / capacity) * (Number(template.pageCount) || 1) + " sayfa";
   }
 
   function fieldValue(field, item, table) {
@@ -697,12 +769,14 @@
     page.pushOperators(pdf.popGraphicsState());
   }
 
-  async function drawPageFields(output, page, fields, item, table, fonts) {
+  async function drawPageFields(output, page, fields, records, table, fonts) {
     if (!fields.length) return;
     const pdf = window.PDFLib;
     const frame = pageFrame(page);
     page.pushOperators(pdf.pushGraphicsState(), pdf.concatTransformationMatrix(...frame.matrix));
     for (const field of fields) {
+      const item = records.get(recordNumber(field));
+      if (!item) continue;
       const box = {
         x: field.x * frame.width, top: (1 - field.y) * frame.height,
         width: field.width * frame.width, height: field.height * frame.height
@@ -743,7 +817,9 @@
     const sourceIndices = source.getPageIndices();
     const fonts = new Map();
 
-    for (const item of items) {
+    const slots = recordSlots(template);
+    for (let offset = 0; offset < items.length; offset += slots.length) {
+      const records = new Map(slots.map((slot, index) => [slot, items[offset + index]]));
       const copiedPages = await output.copyPages(source, sourceIndices);
       for (let pageIndex = 0; pageIndex < copiedPages.length; pageIndex += 1) {
         const page = copiedPages[pageIndex];
@@ -751,7 +827,7 @@
         const pageFields = (template.fields || []).filter(function (field) {
           return Number(field.pageIndex || 0) === pageIndex;
         });
-        await drawPageFields(output, page, pageFields, item, table, fonts);
+        await drawPageFields(output, page, pageFields, records, table, fonts);
       }
     }
 
@@ -837,10 +913,18 @@
       if (file) uploadTemplate(file);
     });
     $("pdf-template-name").addEventListener("input", markDirty);
-    $("pdf-template-zoom").addEventListener("input", renderPage);
+    $("pdf-template-zoom").addEventListener("input", function () { setZoom(this.value); });
+    $("pdf-template-stage-scroll").addEventListener("wheel", function (event) {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      if (!previewDocument || !event.deltaY) return;
+      const slider = $("pdf-template-zoom");
+      setZoom(Number(slider.value) + (event.deltaY < 0 ? 20 : -20), event);
+    }, { passive: false });
+    $("pdf-export-template").addEventListener("change", updateExportSummary);
     $("pdf-template-fields").addEventListener("pointerdown", startFieldPointer);
     [
-      "pdf-field-kind", "pdf-field-source", "pdf-field-static", "pdf-field-match", "pdf-field-font", "pdf-field-size",
+      "pdf-field-kind", "pdf-field-record", "pdf-field-source", "pdf-field-static", "pdf-field-match", "pdf-field-font", "pdf-field-size",
       "pdf-field-align", "pdf-field-valign", "pdf-field-bold",
       "pdf-field-overflow", "pdf-field-color"
     ].forEach(function (id) {
@@ -874,6 +958,7 @@
       base64ToBytes: base64ToBytes,
       fieldValue: fieldValue,
       checkboxMarked: checkboxMarked,
+      recordSlots: recordSlots,
       buildPdfBytes: buildPdfBytes
     }
   };
